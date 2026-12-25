@@ -1,0 +1,12 @@
+# Visual Studio / Rider
+.vs/
+.idea/
+*.sln
+*.vcxproj*
+
+# UE intermediates / binaries
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
