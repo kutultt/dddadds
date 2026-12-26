@@ -28,7 +28,7 @@ public:
 	{
 		_Visibility = EVisibility::SelfHitTestInvisible;
 	}
-		SLATE_EVENT(FOnCheeseRollMainMenuEvent, OnEvent)
+		SLATE_ARGUMENT(FOnCheeseRollMainMenuEvent, OnEvent)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);

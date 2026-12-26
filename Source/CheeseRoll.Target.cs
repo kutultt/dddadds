@@ -8,5 +8,7 @@ public class CheeseRollTarget : TargetRules
 		DefaultBuildSettings = BuildSettingsVersion.V8;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
 		ExtraModuleNames.Add("CheeseRoll");
+		// См. CheeseRollEditor.Target.cs: unity склеивает CheeseMouse.cpp + CheeseRiderPawn.cpp → C2084.
+		DisableUnityBuildForModules = new string[] { "CheeseRoll" };
 	}
 }

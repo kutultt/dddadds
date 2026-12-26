@@ -25,6 +25,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "CheeseRoll")
 	int32 CheckpointIndex = 0;
 
+	/** Финишный триггер (mapping.md §2.4): вместо чекпоинта зовёт NotifyFinished. */
+	UPROPERTY(EditAnywhere, Category = "CheeseRoll")
+	bool IsFinish = false;
+
 	/** Точка появления после падения (local; спавним в мире). */
 	UPROPERTY(EditAnywhere, Category = "CheeseRoll")
 	FVector RespawnOffset = FVector::ZeroVector;

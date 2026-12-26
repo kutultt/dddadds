@@ -27,7 +27,8 @@ void ACGCheckpointTrigger::OnOverlap(UPrimitiveComponent* OverlappedComp, AActor
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex,
 	bool bFromSweep, const FHitResult& SweepResult)
 {
-	if (!OtherActor || !OtherActor->IsA<ACharacter>())
+	// Пион — ACheeseRiderPawn : APawn (НЕ ACharacter); мышь — AActor и игнорируется.
+	if (!OtherActor || !OtherActor->IsA<APawn>())
 	{
 		return;
 	}
@@ -36,7 +37,14 @@ void ACGCheckpointTrigger::OnOverlap(UPrimitiveComponent* OverlappedComp, AActor
 	{
 		if (ACheeseRollGameState* GS = World->GetGameState<ACheeseRollGameState>())
 		{
-			GS->RegisterCheckpointReached(CheckpointIndex);
+			if (IsFinish)
+			{
+				GS->NotifyFinished();
+			}
+			else
+			{
+				GS->RegisterCheckpointReached(CheckpointIndex);
+			}
 		}
 	}
 }
