@@ -34,6 +34,11 @@ ACheeseRiderPawn::ACheeseRiderPawn()
 
 	CapsuleComp = CreateDefaultSubobject<UCapsuleComponent>(TEXT("CollisionCylinder"));
 	SetRootComponent(CapsuleComp);
+	// ВАЖНО: базовый UShapeComponent по умолчанию даёт профиль OverlapAllDynamic
+	// (QueryOnly) — пион без физики-profil'а падал бы сквозь уровень. ACharacter сам
+	// ставит Pawn (Character.cpp:80); здесь то же самое (mapping.md §3: динамический
+	// коллайдер, блокирующий WorldStatic/WorldDynamic).
+	CapsuleComp->SetCollisionProfileName(TEXT("Pawn"));
 	// R=70, H=140 (=2R): капсула вырождается в сферу катящегося цилиндра (как в Unity).
 	CapsuleComp->SetCapsuleRadius(WheelRadius);
 	CapsuleComp->SetCapsuleHalfHeight(WheelRadius);
@@ -41,6 +46,10 @@ ACheeseRiderPawn::ACheeseRiderPawn()
 	CheeseMeshComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CheeseVisual"));
 	CheeseMeshComp->SetupAttachment(CapsuleComp);
 	CheeseMeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	// Импорт FBX вышел осями Blender==UE: ось цилиндра сыра легла вдоль локальной X,
+	// а по маппингу (mapping.md §1: «ось цилиндра Unity X -> UE Y») она должна быть
+	// вдоль Y (ось качения, torque вокруг Y). Доворачиваем визуал на yaw+90.
+	CheeseMeshComp->SetRelativeRotation(FRotator(0.f, 90.f, 0.f));
 
 	CheeseMeshPath = FSoftObjectPath(TEXT("/Game/Models/Cheese.Cheese"));
 }

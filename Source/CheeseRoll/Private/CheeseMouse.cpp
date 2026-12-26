@@ -43,6 +43,16 @@ ACheeseMouse::ACheeseMouse()
 	PantsComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("NPants"));
 	PantsComp->SetupAttachment(SceneRoot);
 	PantsComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	// Импорт FBX вышел осями Blender==UE: мышь в моделях смотрит вдоль -Y (нос/хвост
+	// по Y), а по маппингу (mapping.md §1) она должна смотреть +X (вперёд по трассе).
+	// Доворачиваем все четыре компонента одинаково на yaw+90 (-Y -> +X), чтобы
+	// скины (шапка/куртка/штаны) остались совмещены с телом.
+	const FRotator FaceForward(0.f, 90.f, 0.f);
+	MouseMesh->SetRelativeRotation(FaceForward);
+	HatComp->SetRelativeRotation(FaceForward);
+	JacketComp->SetRelativeRotation(FaceForward);
+	PantsComp->SetRelativeRotation(FaceForward);
 	PantsComp->SetVisibility(false);
 }
 
