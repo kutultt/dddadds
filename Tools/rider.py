@@ -144,10 +144,10 @@ def mouse(white=False):
     f.oval((19,0,80.2),(12.4,8.6,7.2),3.7)
     # Plump barrel torso: no neck, round belly, heavy rump, soft blends.
     # Barrel torso: widest at mid-chest, pelvis and belly taper away from it.
-    f.oval((0,0,62),(12.6,12.2,9.5),7)
-    f.oval((7,0,67),(11.5,10,8.5),6)
-    f.oval((0,0,52),(14.5,14,12),8)
-    f.oval((-.5,0,38),(13.2,12.8,11),7)
+    f.oval((0,0,62),(13.4,13,10),7)
+    f.oval((7,0,67),(12.5,11,9),7)
+    f.oval((0,0,52),(16.2,15.6,12.5),8)
+    f.oval((-.5,0,38),(15,14.6,11.5),7)
     f.oval((-2,0,29),(12.8,12.2,10),7)
     r=np.arange(12,23,.04)
     ray=np.column_stack((2+r*cos(.73),r*sin(.73),np.full(len(r),88.35)))
@@ -161,15 +161,15 @@ def mouse(white=False):
     for s in [-1,1]:
         f.oval((26.0,3.1*s,79.3),(6.1,4.6,4.4),2.5)
         f.oval((ex,ey*s,ez),(4.1,4.1,3.95),.85,True)
-        f.oval((-1.5,10.8*s,25),(8.8,8,11.5),5)
-        f.limb((2,10.5*s,21),(-.5,9.5*s,4.2),5.4,3.2,3.5)
-        f.oval((1.6,9.8*s,3.2),(7.8,5.2,3.3),1.9)
-        f.limb((1,10*s,55),(2.5,12.5*s,49.5),3.6,2.4,3.2)
-        f.limb((2.5,12.5*s,49.5),(7.5,8.5*s,46.5),2.2,1.6,2)
-        f.oval((9.6,7.5*s,46.8),(2,1.6,1.7),1.3)
+        f.oval((-1.5,10.8*s,25),(9.6,9,12),5)
+        f.limb((2,10.5*s,21.5),(-.5,9.8*s,4.2),6.2,3.6,3.5)
+        f.oval((1.6,9.8*s,3.2),(7.8,5.6,3.5),1.9)
+        f.limb((2,13*s,56),(3.5,16.2*s,50),4,3.2,3.2)
+        f.limb((3.5,16.2*s,50),(8,12*s,46.5),2.8,2.1,2)
+        f.oval((10.2,9.5*s,46.3),(2.7,2.2,2.3),1.3)
     def paint(x,y,z):
         a=np.abs(y)
-        belly=smooth((1-(y/12.6)**2-((z-36)/15)**2)*2.2)*smooth((x-4)/6)
+        belly=smooth((1-(y/14)**2-((z-36)/15)**2)*2.2)*smooth((x-4)/6)
         chin=smooth((83-z)/6)*smooth((x-9)/12)*smooth((z-62)/9)
         cheeks=smooth((x-16)/9)*smooth((86-z)/7)
         color=mix(fur,light,np.maximum.reduce([belly,chin*.75,cheeks])[:,None])
@@ -209,8 +209,8 @@ def mouse(white=False):
             m.oval((10.2-.55*abs(off),9.8*s+off*2.2,1.6),(.66,.3,.42),ivory,12,6)
         for j in range(4):
             t=j-1.5
-            m.curve([(10.6+.55*abs(t),7.5*s+1.05*t,46.2),(11.4+.55*abs(t),(8.1-.2*t)*s,45.4),(11.8+.6*abs(t),(8.5-.22*t)*s,44.6+.25*abs(t))],[.55,.44,.22],palms,9,3)
-        m.oval((10.1,5.9*s,47.4),(.62,.5,.55),palms,10,8)
+            m.curve([(11.2+.55*abs(t),9.5*s+1.1*t,45.9),(12+.55*abs(t),(10.1-.2*t)*s,45.1),(12.4+.6*abs(t),(10.5-.22*t)*s,44.3+.25*abs(t))],[.72,.56,.3],palms,9,3)
+        m.oval((10.7,7.9*s,47.4),(.7,.55,.6),palms,10,8)
         # Whiskers grow from the paired muzzle pads. Their tips turn gently back.
         for j in range(5):
             m.curve([(26.3,6.0*s,80.6-j*.73),(28.9,(12-j*.67)*s,81.3-j*1.4),
