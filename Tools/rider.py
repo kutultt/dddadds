@@ -143,10 +143,12 @@ def mouse(white=False):
     f.oval((12,0,82.8),(14,12.4,10.5),4.4)
     f.oval((19,0,80.2),(12.4,8.6,7.2),3.7)
     # Plump barrel torso: no neck, round belly, heavy rump, soft blends.
-    f.oval((0,0,54),(13.6,13,14),8)
+    # Barrel torso: widest at mid-chest, pelvis and belly taper away from it.
+    f.oval((0,0,62),(12.6,12.2,9.5),7)
     f.oval((7,0,67),(11.5,10,8.5),6)
-    f.oval((-1,0,39),(14.4,13.9,13),8)
-    f.oval((-2.5,0,26),(16.2,15.6,13),7)
+    f.oval((0,0,52),(14.5,14,12),8)
+    f.oval((-.5,0,38),(13.2,12.8,11),7)
+    f.oval((-2,0,29),(12.8,12.2,10),7)
     r=np.arange(12,23,.04)
     ray=np.column_stack((2+r*cos(.73),r*sin(.73),np.full(len(r),88.35)))
     grid=np.rint((ray-np.array([a[0] for a in f.axes]))/f.step).astype(int)
@@ -160,18 +162,18 @@ def mouse(white=False):
         f.oval((26.0,3.1*s,79.3),(6.1,4.6,4.4),2.5)
         f.oval((ex,ey*s,ez),(4.1,4.1,3.95),.85,True)
         f.oval((-1.5,10.8*s,25),(8.8,8,11.5),5)
-        f.limb((1.5,10.5*s,20),(-.5,9.5*s,4.5),5.6,3.2,3.5)
-        f.oval((1.6,9.8*s,3.2),(7.4,5.2,3.3),1.9)
-        f.limb((1,8*s,53),(2.5,12.5*s,47.5),4,2.8,3.5)
-        f.limb((2.5,12.5*s,47.5),(4.2,13.8*s,42.5),2.6,1.8,2)
-        f.oval((4.8,14*s,41),(2.4,1.9,2.2),1.4)
+        f.limb((2,10.5*s,21),(-.5,9.5*s,4.2),5.4,3.2,3.5)
+        f.oval((1.6,9.8*s,3.2),(7.8,5.2,3.3),1.9)
+        f.limb((1,10*s,55),(2.5,12.5*s,49.5),3.6,2.4,3.2)
+        f.limb((2.5,12.5*s,49.5),(8,7*s,46.5),2.2,1.7,2)
+        f.oval((10.5,6*s,45.5),(2.1,1.7,1.8),1.3)
     def paint(x,y,z):
         a=np.abs(y)
-        belly=smooth((1-(y/13.6)**2-((z-36)/17)**2)*2.2)*smooth((x-4)/6)
+        belly=smooth((1-(y/12.6)**2-((z-36)/15)**2)*2.2)*smooth((x-4)/6)
         chin=smooth((83-z)/6)*smooth((x-9)/12)*smooth((z-62)/9)
         cheeks=smooth((x-16)/9)*smooth((86-z)/7)
         color=mix(fur,light,np.maximum.reduce([belly,chin*.75,cheeks])[:,None])
-        color=mix(color,palms,np.maximum(smooth((a-15.2)/2.4)*smooth((61-z)/11)*smooth((z-36)/5),smooth((8-z)/4.7))[:,None])
+        color=mix(color,palms,smooth((8-z)/4.7)[:,None])
         orbit=np.sqrt((x-ex)**2+(a-ey)**2+(z-ez)**2)
         color=mix(color,rgb('AD918A',.82),(.8*smooth((5.47-orbit)/1.98))[:,None])
         ao=1-.19*np.exp(-((z-61)/5)**2)-.037*np.exp(-((z-89)/8)**2-((a-16)/5)**2)
@@ -179,7 +181,7 @@ def mouse(white=False):
         color[:,:3]*=(ao*nap)[:,None]
         return color
     f.surface(m,paint)
-    m.curve([(-13,0,27),(-22,1,18),(-31,6,6),(-40,13,2),(-49,20,3.5),(-57,25,6.5),(-63,28,9.3),(-67,30,10.4),(-69,31,10.8)],[1.7,1.5,1.32,1.14,.94,.68,.42,.2,.07],pink,16)
+    m.curve([(-14,0,30),(-20,1,25),(-26,3,19),(-32,7,13),(-38,11,9),(-43,15,7)],[1.7,1.45,1.2,.95,.65,.3],pink,14)
     for s in (-1,1):
         # A thin pinna with a warm translucent-looking lining.
         rings=[]
@@ -207,8 +209,8 @@ def mouse(white=False):
             m.oval((10.2-.65*abs(off),9.8*s+off*2.3,1.6),(.66,.3,.42),ivory,12,6)
         for j in range(3):
             t=j-1
-            m.curve([(6.2+.8*t,14*s+1.25*t,41.2),(7+.8*t,(14.6-.24*t)*s,39.9),(7.4+.9*t,(15-.26*t)*s,38.6+.35*abs(t))],[.62,.5,.26],palms,9,3)
-        m.curve([(5.6,12.3*s,41.8),(6.5,12.1*s,40.8),(6.9,12.3*s,39.9)],[.68,.52,.28],palms,10)
+            m.curve([(11.6+.65*t,6*s+1.1*t,44.9),(12.2+.65*t,(6.6-.2*t)*s,43.8),(12.5+.7*t,(7-.22*t)*s,42.7+.3*abs(t))],[.6,.48,.25],palms,9,3)
+        m.curve([(11,4.6*s,46),(11.8,4.5*s,45.2),(12.2,4.7*s,44.4)],[.66,.5,.27],palms,10)
         # Whiskers grow from the paired muzzle pads. Their tips turn gently back.
         for j in range(5):
             m.curve([(26.3,6.0*s,80.6-j*.73),(28.9,(12-j*.67)*s,81.3-j*1.4),
