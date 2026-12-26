@@ -5,6 +5,8 @@
 #include "CheeseRollTypes.h"
 #include "CGGameState.generated.h"
 
+class APawn;
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCheckpointReached, int32, Index);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnRunFinished);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnFallHappened);
@@ -16,7 +18,7 @@ class ACheeseRollGameState : public AGameStateBase
 	GENERATED_BODY()
 
 public:
-	ACGGameState();
+	ACheeseRollGameState();
 
 	virtual void Tick(float DeltaTime) override;
 
@@ -39,6 +41,10 @@ public:
 	void NotifyFinished();
 	/** Вызывается pawn-ом каждый тик для прогресса цели. */
 	void UpdateGoalProgress(float PawnX);
+
+	/** Пион задаётся GameMode-ом; тик GameState проверяет падение по Z. */
+	void SetPlayerPawn(APawn* InPawn);
+	float GetFallZ() const { return FallZ; }
 
 	const TArray<FVector>& GetRespawnPoints() const { return RespawnPoints; }
 	FVector GetRespawnPosition(int32 CheckpointIndex) const;
@@ -63,12 +69,13 @@ protected:
 
 private:
 	float ElapsedTime = 0.f;
-	bool bFirstMoveNotified = false;
+	bool bFirstMoveNotified = false;   // таймер идёт после первого движения/чекпоинта (Unity _timerRunning)
 	bool bFinished = false;
-	int32 CurrentCheckpoint = -1;
+	int32 CurrentCheckpoint = 0;       // 0 = старт (Unity-семантика индекса точки респауна)
 	int32 TotalCheckpoints = 0;
 	int32 Falls = 0;
 
+	TObjectPtr<APawn> PlayerPawn;
 	TArray<FVector> RespawnPoints;
 	float TrackStartX = CheeseRollScale::TrackStartX;
 	float TrackEndX = CheeseRollScale::TrackEndX;

@@ -1,0 +1,54 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Widgets/SCompoundWidget.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Widgets/SlateControlledConstruction.h"
+
+/** События главного меню / меню паузы (F3). */
+enum class ECheeseRollMainMenuEvent : uint8
+{
+	Play,     // Play / Continue
+	Settings,
+	Skins,
+	Quit
+};
+
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnCheeseRollMainMenuEvent, ECheeseRollMainMenuEvent);
+
+/**
+ * Главное меню (F3): Play/Continue, Settings, Skins, Quit.
+ * В режиме паузы (Escape) текст кнопки Play меняется на Continue.
+ */
+class SCheeseRollMainMenu : public SCompoundWidget
+{
+	SLATE_DECLARE_WIDGET(SCheeseRollMainMenu, SCompoundWidget)
+public:
+	SLATE_BEGIN_ARGS(SCheeseRollMainMenu)
+	{
+		_Visibility = EVisibility::SelfHitTestInvisible;
+	}
+		SLATE_EVENT(FOnCheeseRollMainMenuEvent, OnEvent)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs);
+
+	/** Режим паузы: подпись кнопки Play → Continue (и обратно). */
+	void SetPauseMode(bool bInPauseMode);
+	bool IsPauseMode() const { return bPauseMode; }
+
+	/** Перевыставить локализованный текст (после смены языка). */
+	void RefreshLocalizedText();
+
+private:
+	TSharedRef<SWidget> MakeMenuButton(const TCHAR* LocKey, ECheeseRollMainMenuEvent Event);
+
+	bool bPauseMode = false;
+	FOnCheeseRollMainMenuEvent OnEvent;
+
+	/** Кнопка Play/Continue: её подпись меняется в SetPauseMode. */
+	TSharedPtr<STextBlock> PlayButtonText;
+
+	/** Реестр «виджет → ключ локализации» для RefreshLocalizedText. */
+	TArray<TPair<TSharedRef<STextBlock>, FString>> LocalizedTexts;
+};
