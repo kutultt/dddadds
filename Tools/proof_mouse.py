@@ -44,7 +44,7 @@ bpy.context.object.data.materials.append(floor)
 scene.render.image_settings.file_format='JPEG'
 scene.render.image_settings.quality=94
 # The mouse faces +X, origin at the paws, ~1.2 m tall; ortho_scale 2.0 fits it with margin.
-for name,at in [('front',(2.6,-1.9,1.5)),('side',(0,-3.2,.75)),('back',(-2.5,-1.9,1.5))]:
+for name,at in [('front',(2.6,-1.9,1.5)),('side',(0,-3.2,.75)),('back',(-2.5,-1.9,1.5)),('face',(3.2,0,.75))]:
     cam.location=at
     look(cam,(-.05,0,.6))
     scene.render.filepath=str(OUT/('shot_mouse_'+name+'.jpg'))

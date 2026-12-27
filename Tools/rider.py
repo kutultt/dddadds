@@ -142,8 +142,7 @@ def mouse(white=False):
     f.oval((1.5,0,82.0),(13.5,13.0,12.5),4.3)
     f.oval((9.5,0,83.0),(11.0,9.6,8.2),4.4)
     f.oval((17.5,0,80.6),(10.5,6.4,5.2),3.7)
-    # Plump barrel torso: no neck, round belly, heavy rump, soft blends.
-    # Barrel torso: widest at mid-chest, pelvis and belly taper away from it.
+    # Plump barrel torso: no neck, round belly, heavy rump; widest at mid-chest.
     f.oval((4,0,61),(13.4,13,10),7)
     f.oval((7,0,66),(12.5,11,9),7)
     f.oval((3,0,51),(16.2,15.8,12.5),8)
@@ -158,7 +157,6 @@ def mouse(white=False):
     ijk=grid[skin]
     normal=np.array([f.d[tuple(ijk+d)]-f.d[tuple(ijk-d)] for d in np.eye(3,dtype=int)])
     normal/=np.linalg.norm(normal)
-    print('Orbit:',ex,ey,ez,normal)
     for s in [-1,1]:
         f.oval((23.5,2.6*s,79.6),(5.0,3.8,3.6),2.5)
         f.oval((ex,ey*s,ez),(2.8,2.8,2.7),.85,True)
