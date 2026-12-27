@@ -61,7 +61,7 @@ def brush_coat(obj):
     for v in bm.verts:
         x,y,z=v.co*100
         a=abs(y)
-        if z<9 or v[color][3]<.87 or (z<61 and a>24) or (z>65 and x>12 and z<96 and a<20):
+        if v[color][3]<.87 or (z<61 and a>24) or (z>65 and x>12 and z<96 and a<20):
             continue
         if z>82 and x>7 and a<17 and z<99: continue
         # The broadest naps are on the cheek silhouette, brow tuft and nape.
@@ -83,6 +83,8 @@ def brush_coat(obj):
             direction=(-.32,sign*.8,.27)
         elif z>62:
             direction=(-1,.67*sign,(z-93)*.064)
+        elif z<10:
+            direction=(-.5,sign*.12,-.5)
         elif abs(y)>14:
             direction=(.13,sign*.77,-1)
         else:
@@ -161,9 +163,13 @@ def mouse(white=False):
         f.oval((23.5,2.6*s,79.6),(5.0,3.8,3.6),2.5)
         f.oval((ex,ey*s,ez),(2.8,2.8,2.7),.85,True)
         f.oval((-7,7.5*s,27),(8,7,10),5.5)
-        f.limb((-6,10.5*s,30),(8,11*s,14),8,5.5,4)
-        f.limb((8,11*s,14),(-2,10*s,4.5),5.2,3.4,3)
-        f.oval((0.8,9.8*s,3.2),(7.8,5.6,3.5),1.9)
+        # Thigh: big rounded mass aimed forward-down, knee hidden in the body
+        # silhouette. Shin sweeps back-down to a slight heel; a narrow flat
+        # foot lies forward along the floor. No knee ball, no pinched ankle.
+        f.limb((-6,10.5*s,30),(7,11*s,15),9.5,5,5.5)
+        f.limb((7,11*s,15),(-3.5,10*s,4),4.6,3.0,4.5)
+        f.oval((-4.5,10*s,3.2),(3.2,2.8,2.8),3)
+        f.limb((-4.5,10*s,2.0),(8,10*s,1.8),2.0,1.7,2.2)
         f.limb((2,13*s,56),(5,17*s,50.5),3.8,2.6,3.0)
         f.limb((5,17*s,50.5),(13,12*s,45.5),2.5,1.7,2.2)
         f.oval((16.5,10*s,44.5),(3.0,2.4,2.6),1.4)
@@ -173,7 +179,8 @@ def mouse(white=False):
         chin=smooth((83-z)/6)*smooth((x-9)/12)*smooth((z-62)/9)
         cheeks=smooth((x-16)/9)*smooth((86-z)/7)
         color=mix(fur,light,np.maximum.reduce([belly,chin*.75,cheeks])[:,None])
-        color=mix(color,palms,smooth((8-z)/4.7)[:,None])
+        # Pink skin only on the sole; white fur reaches the heel and the foot top.
+        color=mix(color,palms,smooth((2.4-z)/1.2)[:,None])
         paw=smooth((1.15-((x-16.5)/3.8)**2-((a-10)/3.2)**2-((z-44.5)/3.2)**2)*2.0)
         color=mix(color,palms,(.95*paw)[:,None])
         orbit=np.sqrt((x-ex)**2+(a-ey)**2+(z-ez)**2)
@@ -205,10 +212,17 @@ def mouse(white=False):
         m.oval(eye,(2.7,2.7,2.7),rgb('A81717',.28),36,22)
         h=(n+Vector((.13,-.22,.31))).normalized()
         m.oval(eye+2.62*h,(.30,.31,.33),rgb('FFF6E6',.48),16,10)
+        # Five thin separated toes with a joint, a light claw and a soft pad.
+        # The middle three are long; the outer pair is shorter and splayed.
+        pads=rgb('EFA99C',.7)
         for j in range(5):
-            off=(j-2)*s
-            m.oval((7.4-.55*abs(off),9.8*s+off*2.2,2.3),(3.5,1.05,2.1),palms,14,10)
-            m.oval((10.2-.55*abs(off),9.8*s+off*2.2,1.6),(.66,.3,.42),ivory,12,6)
+            off=j-2
+            y=10*s+off*.7*s
+            m.curve([(7.5,y,1.9),(10.2,y+off*.35*s,1.7),
+                     (12.4-abs(off)*.7,y+off*1.1*s,1.4)],[.7,.5,.32],palms,8,3)
+            m.oval((12.8-abs(off)*.7,y+off*1.2*s,1.15),(.4,.22,.18),ivory,10,6)
+            m.oval((9.2,y+off*.2*s,1.0),(1.1,.7,.55),pads,10,6)
+        m.oval((-4,10*s,1.0),(2.4,1.9,.9),pads,12,8)
         for j in range(4):
             t=j-1.5
             y=10*s+1.2*t

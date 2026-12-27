@@ -50,3 +50,16 @@ for name,at in [('front',(2.6,-1.9,1.5)),('side',(0,-3.2,.75)),('back',(-2.5,-1.
     scene.render.filepath=str(OUT/('shot_mouse_'+name+'.jpg'))
     bpy.ops.render.render(write_still=True)
     print('Render',scene.render.filepath)
+# Close-ups of the hind foot: side, front and top.
+cam.data.ortho_scale=.42
+for name,at in [('foot_side',(.03,-.6,.06)),('foot_front',(.7,0,.06))]:
+    cam.location=at
+    look(cam,(.03,0,.045))
+    scene.render.filepath=str(OUT/('shot_mouse_'+name+'.jpg'))
+    bpy.ops.render.render(write_still=True)
+    print('Render',scene.render.filepath)
+cam.location=(.32,-.32,.95)
+look(cam,(.03,0,.02))
+scene.render.filepath=str(OUT/('shot_mouse_foot_top.jpg'))
+bpy.ops.render.render(write_still=True)
+print('Render',scene.render.filepath)
