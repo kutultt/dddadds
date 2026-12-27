@@ -166,9 +166,9 @@ def mouse(white=False):
         f.limb((-6,10.5*s,30),(8,11*s,14),8,5.5,4)
         f.limb((8,11*s,14),(-2,10*s,4.5),5.2,3.4,3)
         f.oval((0.8,9.8*s,3.2),(7.8,5.6,3.5),1.9)
-        f.limb((2,13*s,56),(3.5,16.2*s,50),4,3.2,3.2)
-        f.limb((3.5,16.2*s,50),(8,12*s,46.5),2.8,2.1,2)
-        f.oval((10.2,9.5*s,46.3),(2.7,2.2,2.3),1.3)
+        f.limb((2,13*s,56),(5,17*s,50.5),3.8,2.6,3.0)
+        f.limb((5,17*s,50.5),(13,12*s,45.5),2.5,1.7,2.2)
+        f.oval((16.5,10*s,44.5),(3.0,2.4,2.6),1.4)
     def paint(x,y,z):
         a=np.abs(y)
         belly=smooth((1-(y/14)**2-((z-36)/15)**2)*2.2)*smooth((x-5)/6)
@@ -176,6 +176,8 @@ def mouse(white=False):
         cheeks=smooth((x-16)/9)*smooth((86-z)/7)
         color=mix(fur,light,np.maximum.reduce([belly,chin*.75,cheeks])[:,None])
         color=mix(color,palms,smooth((8-z)/4.7)[:,None])
+        paw=smooth((1.15-((x-16.5)/3.8)**2-((a-10)/3.2)**2-((z-44.5)/3.2)**2)*2.0)
+        color=mix(color,palms,(.95*paw)[:,None])
         orbit=np.sqrt((x-ex)**2+(a-ey)**2+(z-ez)**2)
         color=mix(color,rgb('AD918A',.82),(.8*smooth((5.47-orbit)/1.98))[:,None])
         ao=1-.19*np.exp(-((z-61)/5)**2)-.037*np.exp(-((z-89)/8)**2-((a-16)/5)**2)
@@ -211,8 +213,11 @@ def mouse(white=False):
             m.oval((10.2-.55*abs(off),9.8*s+off*2.2,1.6),(.66,.3,.42),ivory,12,6)
         for j in range(4):
             t=j-1.5
-            m.curve([(11.2+.55*abs(t),9.5*s+1.1*t,45.9),(12+.55*abs(t),(10.1-.2*t)*s,45.1),(12.4+.6*abs(t),(10.5-.22*t)*s,44.3+.25*abs(t))],[.72,.56,.3],palms,9,3)
-        m.oval((10.7,7.9*s,47.4),(.7,.55,.6),palms,10,8)
+            y=10*s+1.2*t
+            m.curve([(17.3+.3*abs(t),y,44.2),(18.4+.45*abs(t),y+.45*t,43.0),
+                     (19.1+.55*abs(t),y+.7*t,41.9),(19.5+.6*abs(t),y+.8*t,41.1+.15*abs(t))],
+                    [.6,.48,.34,.16],palms,10,4)
+        m.oval((14.2,8.6*s,46.0),(.55,.45,.5),palms,10,8)
         # Whiskers grow from the paired muzzle pads. Their tips turn gently back.
         for j in range(5):
             m.curve([(26.3,6.0*s,80.6-j*.73),(28.9,(12-j*.67)*s,81.3-j*1.4),
