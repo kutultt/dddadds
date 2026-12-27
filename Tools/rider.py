@@ -42,7 +42,7 @@ def wheel():
         f.surface(m,paint)
     m.save('SM_Butterwheel',.25)
 
-def brush_coat(obj):
+def brush_coat(obj,eye_c=(9,12,88.5)):
     """Short combed locks, sharing the existing UV, material and skeletal draw.
     A tuft inherits the influences of the skin under its root, even at joints.
     """
@@ -61,15 +61,16 @@ def brush_coat(obj):
     for v in bm.verts:
         x,y,z=v.co*100
         a=abs(y)
-        if v[color][3]<.87 or (z<61 and a>24) or (z>65 and x>12 and z<96 and a<20):
+        if v[color][3]<.87 or (z<61 and a>24) or (z>74 and x>13 and z<96 and a<20):
             continue
-        if z>82 and x>7 and a<17 and z<99: continue
+        # Fur stops at the lid ring, so white fur reaches the eyelid.
+        if (x-eye_c[0])**2+(a-eye_c[1])**2+(z-eye_c[2])**2<22: continue
         # The broadest naps are on the cheek silhouette, brow tuft and nape.
         cheek=z>64 and z<84 and a>19
         tuft=z>106 and abs(x-4)<8 and a<7
         ear=z>88 and a>24
         area=sum(face.calc_area() for face in v.link_faces)*1.e4/3
-        density=.96 if cheek or tuft else .8 if ear else .60
+        density=.96 if cheek or tuft else .8 if ear else .70
         if rng.random() < min(.93,density*area): roots.append((v,cheek,tuft,ear))
     bm.verts.index_update()
     for v,cheek,tuft,ear in roots:
@@ -94,7 +95,7 @@ def brush_coat(obj):
         if across.length_squared<.001: continue
         across.normalize()
         along=n.cross(across)
-        k=rr(.76,1.24)*(1.23 if tuft else .96 if cheek else .5 if ear else .76)
+        k=rr(.76,1.24)*(1.23 if tuft else .96 if cheek else .5 if ear else .72)
         k=min(k,.74) if z<61 and abs(y)>11 else k
         half=across*rr(.19,.43)
         sweep=along*rr(1.03,1.58)+across*rr(-.26,.26)
@@ -102,14 +103,14 @@ def brush_coat(obj):
         # base coat. Each tip continues the line of the fur past the silhouette.
         base=-n*.23
         mid=sweep*.49+n*.59
-        tip=sweep+n*rr(.64,1.16)
-        shade=rr(.92,1.06)
+        tip=sweep+n*rr(.5,.95)
+        shade=rr(.97,1.09)
         verts=[]
         for j,offset in enumerate([base-half,base+half,mid+half*.47,tip]):
             h=bm.verts.new(v.co+offset*(k*.01))
             h[anchors]=v.index+1
             c=v[color]
-            gain=shade*(.92 if j<2 else 1.03 if j==2 else 1.12)
+            gain=shade*(.99 if j<2 else 1.05 if j==2 else 1.12)
             h[color]=(min(1,c[0]*gain),min(1,c[1]*gain),min(1,c[2]*gain),.99)
             verts.append(h)
         for indices in ((0,1,2),(0,2,3)):
@@ -168,9 +169,11 @@ def mouse(white=False):
         # foot lies forward along the floor. No knee ball, no pinched ankle.
         f.limb((-6,10.5*s,30),(7,11*s,15),9.5,5,5.5)
         f.limb((7,11*s,15),(-3.5,10*s,4),4.6,3.0,4.5)
-        f.oval((-4.5,10*s,3.2),(3.2,2.8,2.8),3)
-        f.limb((-4.5,10*s,2.0),(8,10*s,1.8),2.0,1.7,2.2)
-        f.limb((2,13*s,56),(5,17*s,50.5),3.8,2.6,3.0)
+        f.oval((-4.8,10*s,3.0),(3.2,2.8,2.7),3)
+        f.limb((-4.8,10*s,1.8),(9.6,10*s,1.6),1.8,1.5,2.0)
+        f.oval((2.5,12.5*s,55.5),(4.4,3.8,4.0),3.0)
+        f.limb((2,12.5*s,56),(5,17*s,50.5),3.6,2.6,3.0)
+        f.oval((5,16.5*s,50.8),(3.0,2.7,2.8),2.4)
         f.limb((5,17*s,50.5),(13,12*s,45.5),2.5,1.7,2.2)
         f.oval((16.5,10*s,44.5),(3.0,2.4,2.6),1.4)
     def paint(x,y,z):
@@ -184,9 +187,11 @@ def mouse(white=False):
         paw=smooth((1.15-((x-16.5)/3.8)**2-((a-10)/3.2)**2-((z-44.5)/3.2)**2)*2.0)
         color=mix(color,palms,(.95*paw)[:,None])
         orbit=np.sqrt((x-ex)**2+(a-ey)**2+(z-ez)**2)
-        color=mix(color,rgb('AD918A',.82),(.8*smooth((5.47-orbit)/1.98))[:,None])
-        ao=1-.19*np.exp(-((z-61)/5)**2)-.037*np.exp(-((z-89)/8)**2-((a-16)/5)**2)
-        nap=.96+.046*np.sin(3.47*y+.24*z+np.sin(x*.3))*np.sin(x*1.87+z*.41)
+        # Thin pink lid ring instead of the old dark socket circle.
+        lid=smooth((orbit-2.9)/.5)*smooth((4.3-orbit)/.7)
+        color=mix(color,rgb('F2B4AA',.85),(.85*lid)[:,None])
+        ao=1-.06*np.exp(-((z-63)/7)**2)-.02*np.exp(-((z-89)/8)**2-((a-16)/5)**2)
+        nap=.975+.03*np.sin(3.47*y+.24*z+np.sin(x*.3))*np.sin(x*1.87+z*.41)
         color[:,:3]*=(ao*nap)[:,None]
         return color
     f.surface(m,paint)
@@ -194,34 +199,36 @@ def mouse(white=False):
     for s in (-1,1):
         # A thin pinna with a warm translucent-looking lining.
         rings=[]
-        for radius,depth,col in [(.01,-3.6,fur),(.4,-3.45,fur),(.72,-2.76,fur),(.92,-1.54,fur),
-                                 (1,.63,fur),(.99,1.3,light),(.94,1.6,fur),(.9,1.42,mix(light,pink,.55)),
-                                 (.81,.9,pink),(.61,-.32,rgb('F6BBB3')),(.32,-1.94,rgb('EDA99F')),
-                                 (.01,-2.4,rgb('E9A69F'))]:
+        # Pinna a quarter smaller and thinner; flat thin edge instead of a roll,
+        # pale pink lining reads as slightly translucent.
+        for radius,depth,col in [(.01,-2.4,fur),(.4,-2.3,fur),(.72,-1.9,fur),(.92,-1.1,mix(light,pink,.3)),
+                                 (1,-.15,mix(light,pink,.5)),(.96,.45,mix(light,pink,.6)),
+                                 (.81,.5,pink),(.61,.2,rgb('F6BBB3')),(.32,-.25,rgb('EDA99F')),
+                                 (.01,-.65,rgb('E9A69F'))]:
             ring=[]
             for j in range(56):
                 a=j*pi/28
-                u=radius*cos(a); v=radius*sin(a)
-                p=(-6.6+depth-.5*v-3.1*u,s*(18.6+12.7*u*(1+.12*v)+3.5*v),104.1+15.7*v)
+                u=.78*radius*cos(a); v=.78*radius*sin(a)
+                p=(-6.6+depth*.6-.5*v-3.1*u,s*(18.6+12.7*u*(1+.12*v)+3.5*v),102.8+15.7*v)
                 ring.append(m.vert(p,col))
             rings.append(ring)
         m.bands(rings)
         # Most of the dark globe is behind the skin. Keep a single reflected point.
         n=Vector((normal[0],normal[1]*s,normal[2]))
-        eye=Vector((ex,ey*s,ez))-n*3.0
-        m.oval(eye,(2.7,2.7,2.7),rgb('A81717',.28),36,22)
+        eye=Vector((ex,ey*s,ez))-n*2.4
+        m.oval(eye,(3.0,3.0,2.9),rgb('A81717',.28),36,22)
         h=(n+Vector((.13,-.22,.31))).normalized()
-        m.oval(eye+2.62*h,(.30,.31,.33),rgb('FFF6E6',.48),16,10)
+        m.oval(eye+2.9*h,(.32,.33,.35),rgb('FFF6E6',.48),16,10)
         # Five thin separated toes with a joint, a light claw and a soft pad.
         # The middle three are long; the outer pair is shorter and splayed.
         pads=rgb('EFA99C',.7)
         for j in range(5):
             off=j-2
             y=10*s+off*.7*s
-            m.curve([(7.5,y,1.9),(10.2,y+off*.35*s,1.7),
-                     (12.4-abs(off)*.7,y+off*1.1*s,1.4)],[.7,.5,.32],palms,8,3)
-            m.oval((12.8-abs(off)*.7,y+off*1.2*s,1.15),(.4,.22,.18),ivory,10,6)
-            m.oval((9.2,y+off*.2*s,1.0),(1.1,.7,.55),pads,10,6)
+            m.curve([(8.6,y,1.8),(11.4,y+off*.35*s,1.6),
+                     (13.8-abs(off)*.7,y+off*1.1*s,1.3)],[.58,.42,.26],palms,8,3)
+            m.oval((14.2-abs(off)*.7,y+off*1.2*s,1.05),(.34,.19,.15),ivory,10,6)
+            m.oval((10.2,y+off*.2*s,.95),(1.0,.65,.5),pads,10,6)
         m.oval((-4,10*s,1.0),(2.4,1.9,.9),pads,12,8)
         for j in range(4):
             t=j-1.5
@@ -241,7 +248,7 @@ def mouse(white=False):
     for s in [-1,1]:
         m.oval((29.2,s*1.0,81.0),(.22,.34,.24),rgb('A56D68',.73),14,8)
     skin=m.save('SM_Pearl' if white else 'SM_Pip',.38 if white else .58)
-    if white: brush_coat(skin)
+    if white: brush_coat(skin,(ex,ey,ez))
 
 def wardrobe():
     red=rgb('C93134'); cream=rgb('FFF6DF')
