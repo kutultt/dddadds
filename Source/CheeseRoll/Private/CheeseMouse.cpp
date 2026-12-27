@@ -1,59 +1,32 @@
 #include "CheeseMouse.h"
-#include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
-#include "Misc/Paths.h"
-
-namespace
-{
-	/** Загружает /Game/Models/<Name>.<Name>; если ассет ещё не импортирован — тихо nullptr. */
-	UStaticMesh* LoadModelMesh(const TCHAR* AssetName)
-	{
-		const FString AssetPath = FPaths::ProjectContentDir() / FString::Printf(TEXT("Models/%s.uasset"), AssetName);
-		if (!FPaths::FileExists(AssetPath))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[CheeseMouse] Модель не найдена: %s (импортируйте FBX через editor-python)"), AssetName);
-			return nullptr;
-		}
-		const FString ObjPath = FString::Printf(TEXT("/Game/Models/%s.%s"), AssetName, AssetName);
-		return Cast<UStaticMesh>(StaticLoadObject(UStaticMesh::StaticClass(), nullptr, *ObjPath));
-	}
-}
+#include "Components/PoseableMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "CheeseRiderPawn.h"
 
 ACheeseMouse::ACheeseMouse()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PostPhysics;
 
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
 	SetRootComponent(SceneRoot);
 
-	MouseMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MouseMesh"));
+	MouseMesh = CreateDefaultSubobject<UPoseableMeshComponent>(TEXT("MouseMesh"));
 	MouseMesh->SetupAttachment(SceneRoot);
 	MouseMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	MouseMesh->SetBoundsScale(1.25f);
 
-	HatComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SantaHat"));
-	HatComp->SetupAttachment(SceneRoot);
-	HatComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	HatComp->SetVisibility(false);
-
-	JacketComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("NJacket"));
-	JacketComp->SetupAttachment(SceneRoot);
-	JacketComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	JacketComp->SetVisibility(false);
-
-	PantsComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("NPants"));
-	PantsComp->SetupAttachment(SceneRoot);
-	PantsComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-
-	// Импорт FBX вышел осями Blender==UE: мышь в моделях смотрит вдоль -Y (нос/хвост
-	// по Y), а по маппингу (mapping.md §1) она должна смотреть +X (вперёд по трассе).
-	// Доворачиваем все четыре компонента одинаково на yaw+90 (-Y -> +X), чтобы
-	// скины (шапка/куртка/штаны) остались совмещены с телом.
-	const FRotator FaceForward(0.f, 90.f, 0.f);
-	MouseMesh->SetRelativeRotation(FaceForward);
-	HatComp->SetRelativeRotation(FaceForward);
-	JacketComp->SetRelativeRotation(FaceForward);
-	PantsComp->SetRelativeRotation(FaceForward);
-	PantsComp->SetVisibility(false);
+	HatComp = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("SantaHat"));
+	JacketComp = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("NJacket"));
+	PantsComp = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("NPants"));
+	for (USkeletalMeshComponent* Part : {HatComp.Get(), JacketComp.Get(), PantsComp.Get()})
+	{
+		Part->SetupAttachment(MouseMesh);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->bUseAttachParentBound = true;
+		Part->SetVisibility(false);
+	}
 }
 
 void ACheeseMouse::BeginPlay()
@@ -62,68 +35,40 @@ void ACheeseMouse::BeginPlay()
 	LoadMeshes();
 }
 
+void ACheeseMouse::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	if (ACheeseRiderPawn* Rider = Cast<ACheeseRiderPawn>(GetOwner()))
+	{
+		Rider->UpdateRiderVisuals(DeltaTime);
+	}
+}
+
 void ACheeseMouse::LoadMeshes()
 {
-	if (!BaseMouseMesh)
+	if (MouseMesh->GetSkinnedAsset()) return;
+	auto* Body = LoadObject<USkeletalMesh>(nullptr, CheeseRollMeshPaths::Mouse);
+	if (!Body) return;
+	HatComp->SetSkinnedAssetAndUpdate(LoadObject<USkeletalMesh>(nullptr, CheeseRollMeshPaths::SkinSantaHat));
+	JacketComp->SetSkinnedAssetAndUpdate(LoadObject<USkeletalMesh>(nullptr, CheeseRollMeshPaths::SkinNJacket));
+	PantsComp->SetSkinnedAssetAndUpdate(LoadObject<USkeletalMesh>(nullptr, CheeseRollMeshPaths::SkinNPants));
+	MouseMesh->SetSkinnedAssetAndUpdate(Body);
+	Gait.Bind(*MouseMesh);
+	for (USkeletalMeshComponent* Part : {HatComp.Get(), JacketComp.Get(), PantsComp.Get()})
 	{
-		BaseMouseMesh = LoadModelMesh(TEXT("mouse"));
-		if (BaseMouseMesh && !MouseMesh->GetStaticMesh())
-		{
-			MouseMesh->SetStaticMesh(BaseMouseMesh);
-		}
-	}
-
-	if (!WhiteMouseMesh)
-	{
-		WhiteMouseMesh = LoadModelMesh(TEXT("skin_white"));
-	}
-	if (!HatMesh)
-	{
-		HatMesh = LoadModelMesh(TEXT("skin_santa_hat"));
-		if (HatMesh)
-		{
-			HatComp->SetStaticMesh(HatMesh);
-		}
-	}
-	if (!JacketMesh)
-	{
-		JacketMesh = LoadModelMesh(TEXT("skin_njacket"));
-		if (JacketMesh)
-		{
-			JacketComp->SetStaticMesh(JacketMesh);
-		}
-	}
-	if (!PantsMesh)
-	{
-		PantsMesh = LoadModelMesh(TEXT("skin_npants"));
-		if (PantsMesh)
-		{
-			PantsComp->SetStaticMesh(PantsMesh);
-		}
+		Part->SetLeaderPoseComponent(MouseMesh, true);
 	}
 }
 
 void ACheeseMouse::SetEquippedSkins(const TArray<ECheeseSkin>& InSkins)
 {
 	LoadMeshes();
+	HatComp->SetVisibility(InSkins.Contains(ECheeseSkin::SantaHat));
+	JacketComp->SetVisibility(InSkins.Contains(ECheeseSkin::NJacket));
+	PantsComp->SetVisibility(InSkins.Contains(ECheeseSkin::NPants));
+}
 
-	const bool bWhite = InSkins.Contains(ECheeseSkin::White);
-	const bool bHat = InSkins.Contains(ECheeseSkin::SantaHat);
-	const bool bJacket = InSkins.Contains(ECheeseSkin::NJacket);
-	const bool bPants = InSkins.Contains(ECheeseSkin::NPants);
-
-	// White заменяет весь меш мыши (мех белый); глаза/нос в модели остались тёмными — лицо читается.
-	if (MouseMesh)
-	{
-		UStaticMesh* Target = bWhite ? WhiteMouseMesh : BaseMouseMesh;
-		if (!Target)
-		{
-			Target = BaseMouseMesh ? BaseMouseMesh : WhiteMouseMesh;
-		}
-		MouseMesh->SetStaticMesh(Target);
-	}
-
-	HatComp->SetVisibility(bHat);
-	JacketComp->SetVisibility(bJacket);
-	PantsComp->SetVisibility(bPants);
+void ACheeseMouse::UpdateGait(float DeltaTime, float Travel, const FVector& Velocity, bool bGrounded, float Charge, float StandHeight, float Tilt, float PitchLean, bool bWalking, float LieDown)
+{
+	Gait.Update(*MouseMesh, DeltaTime, Travel, Velocity, bGrounded, Charge, StandHeight, Tilt, PitchLean, bWalking, LieDown);
 }

@@ -21,27 +21,22 @@ void ACheeseRollGameState::Tick(float DeltaTime)
 		ElapsedTime += DeltaTime;
 	}
 
-	// Падение: центр сыра ниже порога FallZ (решение координатора: -150 см).
-	if (PlayerPawn && PlayerPawn->GetActorLocation().Z < FallZ)
+	if (PlayerPawn && PlayerPawn->GetActorLocation().Z < StartPoint.Z - 700.f)
 	{
 		RequestRespawn(true);
 	}
 }
 
-void ACheeseRollGameState::SetupRun(const TArray<FVector>& InRespawnPoints, int32 InTotalCheckpoints, float InTrackStartX, float InTrackEndX)
+void ACheeseRollGameState::SetupRun(const FVector& Start, bool bInSpiral, bool bInScrapyard, const FVector& Finish)
 {
-	RespawnPoints = InRespawnPoints;
-	TotalCheckpoints = InTotalCheckpoints;
-	TrackStartX = InTrackStartX;
-	TrackEndX = InTrackEndX;
-	GoalTotalDistanceCm = FMath::Max(0.f, TrackEndX - TrackStartX);
-	GoalProgressedCm = 0.f;
-
-	CurrentCheckpoint = 0;
+	StartPoint = Start;
+	bSpiral = bInSpiral;
+	bScrapyard = bInScrapyard;
+	StartAxis = ProgressAxis(Start);
+	GoalTotalDistanceCm = FMath::Max(0.f, ProgressAxis(Finish) - StartAxis);
+	GoalProgressedCm = BestHeightCm = ElapsedTime = 0.f;
 	Falls = 0;
-	bFinished = false;
-	ElapsedTime = 0.f;
-	bFirstMoveNotified = false;
+	bFinished = bFirstMoveNotified = false;
 }
 
 void ACheeseRollGameState::SetPlayerPawn(APawn* InPawn)
@@ -57,41 +52,18 @@ void ACheeseRollGameState::NotifyFirstMove()
 	}
 }
 
-void ACheeseRollGameState::RegisterCheckpointReached(int32 Index)
+void ACheeseRollGameState::RecordFall()
 {
-	// Валидация как в Unity: индекс в диапазоне точек (1..N) и строго дальше текущего.
-	if (Index < 1 || Index >= RespawnPoints.Num() || Index <= CurrentCheckpoint)
-	{
-		return;
-	}
-
-	CurrentCheckpoint = Index;
-	bFirstMoveNotified = true;
-	OnCheckpointReached.Broadcast(Index);
+	if (bFinished) return;
+	++Falls;
+	OnFallHappened.Broadcast();
 }
 
 void ACheeseRollGameState::RequestRespawn(bool bFromFall)
 {
-	if (!PlayerPawn)
-	{
-		return;
-	}
-
-	if (bFromFall)
-	{
-		++Falls;
-		OnFallHappened.Broadcast();
-	}
-
-	const FVector Pos = GetRespawnPosition(CurrentCheckpoint) + FVector(0.f, 0.f, RespawnLift);
-	if (ACheeseRiderPawn* Rider = Cast<ACheeseRiderPawn>(PlayerPawn))
-	{
-		Rider->TeleportTo(Pos);
-	}
-	else
-	{
-		PlayerPawn->SetActorLocation(Pos);
-	}
+	if (!PlayerPawn || bFinished) return;
+	if (bFromFall) RecordFall();
+	if (auto* Rider = Cast<ACheeseRiderPawn>(PlayerPawn)) Rider->TeleportTo(StartPoint);
 }
 
 void ACheeseRollGameState::NotifyFinished()
@@ -102,26 +74,33 @@ void ACheeseRollGameState::NotifyFinished()
 	}
 
 	bFinished = true;
+	GoalProgressedCm = GoalTotalDistanceCm;
+	BestHeightCm = FMath::Max(BestHeightCm, GoalTotalDistanceCm);
 	OnRunFinished.Broadcast();
 }
 
-void ACheeseRollGameState::UpdateGoalProgress(float PawnX)
+FRotator ACheeseRollGameState::GetRouteFrame(const FVector& Pos) const
 {
-	GoalProgressedCm = FMath::Clamp(PawnX - TrackStartX, 0.f, GoalTotalDistanceCm);
+	// The tower axis is the world Z axis. The start is on the negative Y radius.
+	return bSpiral ? FVector(-Pos.Y, Pos.X, 0.).Rotation() : FRotator::ZeroRotator;
+}
+
+void ACheeseRollGameState::UpdateGoalProgress(const FVector& Pos)
+{
+	if (bFinished) return;
+	GoalProgressedCm = FMath::Max(0.f, ProgressAxis(Pos) - StartAxis);
+	BestHeightCm = FMath::Max(BestHeightCm, GoalProgressedCm);
 }
 
 float ACheeseRollGameState::GetGoalProgress() const
 {
-	return GoalTotalDistanceCm > 0.f ? GoalProgressedCm / GoalTotalDistanceCm : 0.f;
+	return GoalTotalDistanceCm > 0.f ? FMath::Min(1.f, GoalProgressedCm / GoalTotalDistanceCm) : 0.f;
 }
 
-FVector ACheeseRollGameState::GetRespawnPosition(int32 CheckpointIndex) const
+void ACheeseRollGameState::RestoreRun(int32 NumFalls, float Time, float PeakM)
 {
-	if (RespawnPoints.IsEmpty())
-	{
-		return FVector::ZeroVector;
-	}
-
-	const int32 Idx = FMath::Clamp(CheckpointIndex, 0, RespawnPoints.Num() - 1);
-	return RespawnPoints[Idx];
+	Falls=NumFalls;
+	ElapsedTime=Time;
+	bFirstMoveNotified=Time>0.f;
+	BestHeightCm=PeakM*100.f;
 }

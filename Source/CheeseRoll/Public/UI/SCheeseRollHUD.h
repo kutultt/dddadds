@@ -9,6 +9,7 @@
 class ACheeseRiderPawn;
 class ACheeseRollGameState;
 class SBox;
+class SBorder;
 
 /** Виджеты забега не перехватывают ввод. На финише интерактивна только панель победы. */
 class SCheeseRollHUD : public SCompoundWidget
@@ -34,10 +35,13 @@ public:
 
 private:
 	TSharedRef<SWidget> BuildGoalPanel();
+	TSharedRef<SWidget> BuildBalanceDial();
+	TSharedRef<SWidget> BuildJumpMeter();
+	void UpdateRiderOverlay(const ACheeseRiderPawn* Rider, float DeltaTime);
 	TSharedRef<SWidget> BuildWinScreen(const FArguments& InArgs);
 	void RefreshCounters();
 	void RefreshTimeAndGoal();
-	void RefreshWinTime();
+	void RefreshResults();
 
 	TWeakObjectPtr<ACheeseRollGameState> GameState;
 	TWeakObjectPtr<ACheeseRiderPawn> PlayerPawn;
@@ -45,14 +49,23 @@ private:
 
 	TSharedPtr<SBox> GoalBarFill;
 	TSharedPtr<SBox> ChargeBarFill;
-	TSharedPtr<SWidget> ChargeBar;
+	TSharedPtr<SWidget> HeightPanel, ClockPanel, JumpPanel, DialPanel, PromptPanel;
+	TSharedPtr<SBorder> BalanceDot, Fade;
+	TSharedPtr<STextBlock> PromptTitle, PromptDetail;
+	void ShowCaption(const FString& Key,const FString& Who,const FText& Control);
+	TSharedPtr<SBox> CaptionBox;
+	TSharedPtr<STextBlock> Speaker, Speech, ContinueKey;
+	FString LastLine, LastSpeaker;
+	float CaptionWidth=0.f, CaptionScale=0.f;
+	int32 LastPrompt = INDEX_NONE;
+	float BalanceTipSeconds = 0.f;
+	TSharedPtr<STextBlock> ChargeValue;
 	TSharedPtr<SWidget> WinPanel;
 	TSharedPtr<STextBlock> GoalText;
-	TSharedPtr<STextBlock> CheckpointText;
 	TSharedPtr<STextBlock> FallsText;
 	TSharedPtr<STextBlock> TimeText;
 	TSharedPtr<STextBlock> MessageText;
-	TSharedPtr<STextBlock> WinTimeText;
+	TSharedPtr<STextBlock> WinTimeText, WinHeight, WinPeak, WinFalls;
 
 	FString MessageKey;
 	float MessageRemaining = 0.f;
@@ -62,7 +75,5 @@ private:
 	int32 LastCentiseconds = INDEX_NONE;
 	int32 LastDistanceCm = INDEX_NONE;
 	int32 LastTotalCm = INDEX_NONE;
-	int32 LastCheckpoint = INDEX_NONE;
-	int32 LastTotal = INDEX_NONE;
 	int32 LastFalls = INDEX_NONE;
 };

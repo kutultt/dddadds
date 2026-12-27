@@ -3,6 +3,7 @@
 #include "UI/CheeseRollUIManager.h"
 
 #include "CGGameState.h"
+#include "CGCameraRig.h"
 #include "CGPlayerController.h"
 #include "CheeseRiderPawn.h"
 #include "Engine/GameInstance.h"
@@ -10,6 +11,7 @@
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Kismet/GameplayStatics.h"
 #include "Layout/Children.h"
 #include "UI/CheeseRollLocalization.h"
 #include "UI/CheeseRollProfile.h"
@@ -193,7 +195,6 @@ void UCheeseRollUIManager::CheckWorld()
 	Viewport = Client;
 	PlayerPawn = Rider;
 	PC->OnPauseToggleRequested.AddDynamic(this, &ThisClass::HandlePause);
-	GS->OnCheckpointReached.AddDynamic(this, &ThisClass::HandleCheckpoint);
 	GS->OnRunFinished.AddDynamic(this, &ThisClass::HandleFinished);
 	GS->OnFallHappened.AddDynamic(this, &ThisClass::HandleFall);
 
@@ -256,7 +257,6 @@ void UCheeseRollUIManager::DetachWorld()
 	}
 	if (ACheeseRollGameState* GS = GameState.Get())
 	{
-		GS->OnCheckpointReached.RemoveDynamic(this, &ThisClass::HandleCheckpoint);
 		GS->OnRunFinished.RemoveDynamic(this, &ThisClass::HandleFinished);
 		GS->OnFallHappened.RemoveDynamic(this, &ThisClass::HandleFall);
 	}
@@ -297,12 +297,21 @@ void UCheeseRollUIManager::SetState(EState NewState)
 		PrevStateBeforeSubscreen = State;
 	}
 	State = NewState;
+	if (ACameraRig* Camera = Cast<ACameraRig>(PC->GetViewTarget()))
+	{
+		Camera->SetPortrait(State == EState::MainMenu ||
+			(bSubscreen && PrevStateBeforeSubscreen == EState::MainMenu));
+	}
 	const bool bPlaying = State == EState::Playing;
+	if (bPlaying && PlayerPawn.IsValid()) PlayerPawn->BeginAdventure();
 	const bool bWin = State == EState::WinScreen;
 	const bool bMain = State == EState::MainMenu || State == EState::PausedMenu;
 	const bool bShowHUD = bPlaying || State == EState::PausedMenu ||
 		(bSubscreen && PrevStateBeforeSubscreen == EState::PausedMenu);
 
+	// Freeze physics and the balance timer while the pause menu or its settings are open.
+	UGameplayStatics::SetGamePaused(PC, bShowHUD && !bPlaying);
+	MainMenu->FoundCount=PlayerPawn.IsValid()?PlayerPawn->GetMemoryCount():0;
 	MainMenu->SetPauseMode(State == EState::PausedMenu);
 	MainMenu->SetVisibility(bMain ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed);
 	SettingsMenu->SetVisibility(State == EState::Settings ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed);
@@ -351,6 +360,16 @@ void UCheeseRollUIManager::HandleMenuEvent(ECheeseRollMainMenuEvent Event)
 	{
 	case ECheeseRollMainMenuEvent::Play:
 		SetState(EState::Playing);
+		break;
+	case ECheeseRollMainMenuEvent::Resume:
+		if (State==EState::MainMenu && PlayerPawn.IsValid())
+		{
+			PlayerPawn->BeginAdventure(true);
+			SetState(EState::Playing);
+		}
+		break;
+	case ECheeseRollMainMenuEvent::ReturnToMenu:
+		if (State==EState::PausedMenu) RestartRun(EState::MainMenu);
 		break;
 	case ECheeseRollMainMenuEvent::Settings:
 		SetState(EState::Settings);
@@ -460,19 +479,26 @@ void UCheeseRollUIManager::RefreshLabels()
 	}
 }
 
-void UCheeseRollUIManager::HandleCheckpoint(int32)
+bool UCheeseRollUIManager::HasSkin(int32 Index) const
 {
-	if (HUD.IsValid())
-	{
-		HUD->ShowMessage(TEXT("HUD.Message.Checkpoint"), 2.5f);
-	}
+	return !Profile || Index < 0 || Index > static_cast<int32>(ECheeseSkin::NPants)
+		|| Profile->UnlockedSkins.Contains(static_cast<ECheeseSkin>(Index));
+}
+
+void UCheeseRollUIManager::UnlockSkin(int32 Index)
+{
+	if (HasSkin(Index)) return;
+	Profile->UnlockedSkins.Add(static_cast<ECheeseSkin>(Index));
+	UCheeseRollProfile::Save(Profile.Get());
+	if (SkinsMenu) SkinsMenu->RefreshLocalizedText();
+	if (HUD) HUD->ShowMessage(TEXT("HUD.Message.Skin"), 2.f);
 }
 
 void UCheeseRollUIManager::HandleFall()
 {
 	if (HUD.IsValid())
 	{
-		HUD->ShowMessage(TEXT("HUD.Message.Fall"), 3.f);
+		HUD->ShowMessage(TEXT("HUD.Message.Fall"), .7f);
 	}
 }
 
@@ -483,10 +509,12 @@ void UCheeseRollUIManager::HandleFinished()
 
 void UCheeseRollUIManager::RestartRun(EState NextState)
 {
-	if (State == EState::WinScreen && !AfterRestart.IsSet())
+	if ((State == EState::WinScreen || State==EState::PausedMenu) && !AfterRestart.IsSet())
 	{
 		if (ACheeseRollPlayerController* PC = Controller.Get())
 		{
+			if (PlayerPawn.IsValid()) PlayerPawn->SaveOnExit();
+			UGameplayStatics::SetGamePaused(PC,false);
 			AfterRestart = NextState;
 			PC->RestartLevel();
 		}

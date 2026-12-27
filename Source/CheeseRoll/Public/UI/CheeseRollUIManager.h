@@ -31,6 +31,9 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
+	bool HasSkin(int32 Index) const;
+	void UnlockSkin(int32 Index);
+
 private:
 	enum class EState : uint8 { MainMenu, Playing, PausedMenu, Settings, Skins, WinScreen };
 
@@ -49,8 +52,6 @@ private:
 
 	UFUNCTION()
 	void HandlePause();
-	UFUNCTION()
-	void HandleCheckpoint(int32 Index);
 	UFUNCTION()
 	void HandleFall();
 	UFUNCTION()

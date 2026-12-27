@@ -12,6 +12,6 @@ public class CheeseRoll : ModuleRules
 			"EnhancedInput", "Slate", "SlateCore", "ApplicationCore"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.Add("PhysicsCore");
 	}
 }

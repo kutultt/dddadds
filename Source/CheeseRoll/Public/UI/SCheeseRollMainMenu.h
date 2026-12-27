@@ -8,7 +8,7 @@
 /** События главного меню / меню паузы (F3). */
 enum class ECheeseRollMainMenuEvent : uint8
 {
-	Play,     // Play / Continue
+	Play, Resume, ReturnToMenu,
 	Settings,
 	Skins,
 	Quit
@@ -35,6 +35,8 @@ public:
 
 	/** Режим паузы: подпись кнопки Play → Continue (и обратно). */
 	void SetPauseMode(bool bInPauseMode);
+	int32 FoundCount=0;
+	TSharedPtr<STextBlock> MemoryCount;
 	bool IsPauseMode() const { return bPauseMode; }
 
 	/** Перевыставить локализованный текст (после смены языка). */
@@ -44,6 +46,7 @@ private:
 	TSharedRef<SWidget> MakeMenuButton(const TCHAR* LocKey, ECheeseRollMainMenuEvent Event);
 
 	bool bPauseMode = false;
+	TSharedPtr<class SBox> ContinueRow, SkinsRow, QuitRow, BackRow;
 	FOnCheeseRollMainMenuEvent OnEvent;
 
 	/** Кнопка Play/Continue: её подпись меняется в SetPauseMode. */

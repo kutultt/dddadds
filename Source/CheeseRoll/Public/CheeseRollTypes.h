@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 
-/** Скины мыши (F5). White — замена меша мыши; остальное — акссесуары поверх базовой мыши. */
+/** Скины мыши (F5). White сохраняет старый индекс сохранений. Белая мышка теперь доступна всем. */
 UENUM(BlueprintType)
 enum class ECheeseSkin : uint8
 {
@@ -12,26 +12,19 @@ enum class ECheeseSkin : uint8
 	NPants		UMETA(DisplayName = "NPants")
 };
 
-/** Пути импортированных StaticMesh (контракт для python-импорта: /Game/Models/<name>). */
 namespace CheeseRollMeshPaths
 {
-	static const FName Cheese(TEXT("Models/Cheese"));
-	// Мышь и аксессуары грузятся по строчным путям:
-	static const TCHAR* Mouse = TEXT("/Game/Models/mouse");
-	static const TCHAR* SkinWhite = TEXT("/Game/Models/skin_white");
-	static const TCHAR* SkinSantaHat = TEXT("/Game/Models/skin_santa_hat");
-	static const TCHAR* SkinNJacket = TEXT("/Game/Models/skin_njacket");
-	static const TCHAR* SkinNPants = TEXT("/Game/Models/skin_npants");
+	inline constexpr auto Cheese = TEXT("/Game/Meadow/SM_Butterwheel.SM_Butterwheel");
+	inline constexpr auto Mouse = TEXT("/Game/Meadow/Rider/SK_Sugar.SK_Sugar");
+	inline constexpr auto SkinSantaHat = TEXT("/Game/Meadow/Rider/SK_Cap.SK_Cap");
+	inline constexpr auto SkinNJacket = TEXT("/Game/Meadow/Rider/SK_Coat.SK_Coat");
+	inline constexpr auto SkinNPants = TEXT("/Game/Meadow/Rider/SK_Breeches.SK_Breeches");
 }
 
-/** Ключевые константы масштаба (спека 25.12.2026): всё в сантиметрах. */
 namespace CheeseRollScale
 {
-	static constexpr float WheelRadius = 70.f;			// сыр R=0.70 м
-	static constexpr float WheelThickness = 42.f;		// толщина 0.42 м
-	static constexpr float MouseHeight = 35.f;			// мышь 0.35 м
-	static constexpr float FloorZ = -300.f;				// пол
-	static constexpr float FallZ = -150.f;				// порог падения (решение координатора)
-	static constexpr float TrackStartX = -460.f;
-	static constexpr float TrackEndX = 488.f;
+	static constexpr float WheelRadius = 70.f;
+	static constexpr float WheelThickness = 42.f;
+	static constexpr float MouseHeight = 120.f;
+	static constexpr float FallZ = -300.f;
 }

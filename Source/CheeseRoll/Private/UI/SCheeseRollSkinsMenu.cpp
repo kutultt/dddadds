@@ -27,7 +27,6 @@ void SCheeseRollSkinsMenu::Construct(const FArguments& InArgs)
 			MakeCard(Skin, LocKey)
 		];
 	};
-	AddCard(ECheeseSkin::White, TEXT("Skin.White"));
 	AddCard(ECheeseSkin::SantaHat, TEXT("Skin.SantaHat"));
 	AddCard(ECheeseSkin::NJacket, TEXT("Skin.NJacket"));
 	AddCard(ECheeseSkin::NPants, TEXT("Skin.NPants"));
@@ -129,15 +128,6 @@ FReply SCheeseRollSkinsMenu::ToggleSkin(ECheeseSkin Skin)
 	TSet<ECheeseSkin>& Equipped = Current->EquippedSkins;
 	if (!Equipped.Remove(Skin))
 	{
-		// Белая мышь заменяет модель целиком. Аксессуары можно сочетать.
-		if (Skin == ECheeseSkin::White)
-		{
-			Equipped.Reset();
-		}
-		else
-		{
-			Equipped.Remove(ECheeseSkin::White);
-		}
 		Equipped.Add(Skin);
 	}
 	RefreshCards();

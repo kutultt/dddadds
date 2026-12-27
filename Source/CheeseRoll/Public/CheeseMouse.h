@@ -3,20 +3,14 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "CheeseRollTypes.h"
+#include "Anim/MouseGait.h"
 #include "CheeseMouse.generated.h"
 
-class UStaticMeshComponent;
-class UStaticMesh;
+class UPoseableMeshComponent;
+class USkeletalMeshComponent;
+class USkeletalMesh;
 
-/**
- * Визуальная мышь (порт mouseVisual из CheeseRider.cs + скины F5).
- * Отдельный актор: позицию/курс каждый тик задаёт ACheeseRiderPawn (аналог LateUpdate),
- * а компонент процедурной анимации (MouseRiderAnim) добавляет дельты вращения позже —
- * в группе тика TG_PostUpdateWork (см. mapping.md, риск №6).
- *
- * Скины: White заменяет весь меш мыши; шапка/куртка/штаны — отдельные меши-аксессуары
- * с тем же pivot (низ лап),attach к SceneRoot без смещений (решение координатора).
- */
+/** The visual rider follows the wheel after physics. All clothing shares its pose. */
 UCLASS()
 class ACheeseMouse : public AActor
 {
@@ -24,40 +18,35 @@ class ACheeseMouse : public AActor
 
 public:
 	ACheeseMouse();
+	virtual void Tick(float DeltaTime) override;
 
-	/** Надеть/сняать набор скинов (вызывает контроллер из профиля). */
+	/** Надеть/снять набор скинов (вызывает контроллер из профиля). */
 	void SetEquippedSkins(const TArray<ECheeseSkin>& InSkins);
 
 	/** Меши грузятся в BeginPlay (ассеты появляются после python-импорта); вызов повторять безопасно. */
 	void LoadMeshes();
+	void SetActing(int32 Beat, float Sec, bool bSniff) { Gait.SetActing(Beat, Sec, bSniff); }
+	void SetPuzzlePose(bool bWeight, bool bChewing, bool bCarrying) { Gait.SetPuzzlePose(bWeight, bChewing, bCarrying); }
+	void UpdateGait(float DeltaTime, float Travel, const FVector& Velocity, bool bGrounded, float Charge, float StandHeight, float Tilt, float PitchLean = 0.f, bool bWalking = false, float LieDown = 0.f);
+	void ResetGait() { Gait.Reset(); }
 
 	UPROPERTY(VisibleAnywhere, Category = "CheeseRoll")
 	TObjectPtr<USceneComponent> SceneRoot;
 
 	UPROPERTY(VisibleAnywhere, Category = "CheeseRoll")
-	TObjectPtr<UStaticMeshComponent> MouseMesh;
+	TObjectPtr<UPoseableMeshComponent> MouseMesh;
 
 protected:
 	virtual void BeginPlay() override;
 
 private:
+	FMouseGait Gait;
+
 	// Аксессуары (видимы только при надевании).
 	UPROPERTY()
-	TObjectPtr<UStaticMeshComponent> HatComp;
+	TObjectPtr<USkeletalMeshComponent> HatComp;
 	UPROPERTY()
-	TObjectPtr<UStaticMeshComponent> JacketComp;
+	TObjectPtr<USkeletalMeshComponent> JacketComp;
 	UPROPERTY()
-	TObjectPtr<UStaticMeshComponent> PantsComp;
-
-	// Базовый меш мыши (для снятия скина White).
-	UPROPERTY()
-	TObjectPtr<UStaticMesh> BaseMouseMesh;
-	UPROPERTY()
-	TObjectPtr<UStaticMesh> WhiteMouseMesh;
-	UPROPERTY()
-	TObjectPtr<UStaticMesh> HatMesh;
-	UPROPERTY()
-	TObjectPtr<UStaticMesh> JacketMesh;
-	UPROPERTY()
-	TObjectPtr<UStaticMesh> PantsMesh;
+	TObjectPtr<USkeletalMeshComponent> PantsComp;
 };

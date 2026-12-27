@@ -8,11 +8,7 @@
 
 class ACheeseRollGameState;
 
-/**
- * Триггер контрольной точки (Unity Checkpoint.cs).
- * Box Volume 360x1160x500 (x100 -> 36000 x 116000 x 50000).
- * При входе игрока сообщает GameState новый индекс.
- */
+/** Exit trigger. The class name remains stable for existing serialized maps. */
 UCLASS()
 class ACGCheckpointTrigger : public AActor
 {
@@ -21,15 +17,10 @@ class ACGCheckpointTrigger : public AActor
 public:
 	ACGCheckpointTrigger();
 
-	/** Индекс контрольной точки (0 = старт). */
-	UPROPERTY(EditAnywhere, Category = "CheeseRoll")
-	int32 CheckpointIndex = 0;
-
-	/** Финишный триггер (mapping.md §2.4): вместо чекпоинта зовёт NotifyFinished. */
 	UPROPERTY(EditAnywhere, Category = "CheeseRoll")
 	bool IsFinish = false;
 
-	/** Точка появления после падения (local; спавним в мире). */
+	/** Offset from the trigger centre to the wheel at the exit. */
 	UPROPERTY(EditAnywhere, Category = "CheeseRoll")
 	FVector RespawnOffset = FVector::ZeroVector;
 

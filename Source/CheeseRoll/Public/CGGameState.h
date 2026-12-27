@@ -7,11 +7,10 @@
 
 class APawn;
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCheckpointReached, int32, Index);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnRunFinished);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnFallHappened);
 
-/** Состояние забега: таймер, чекпоинты, падения, финиш, прогресс до цели (порт GameManager.cs). */
+/** Состояние забега: таймер, высота, падения, финиш, прогресс до цели (порт GameManager.cs). */
 UCLASS()
 class ACheeseRollGameState : public AGameStateBase
 {
@@ -24,33 +23,36 @@ public:
 
 	// --- Состояние (читает UI/HUD) ---
 	float GetElapsedTime() const { return ElapsedTime; }
-	int32 GetCurrentCheckpoint() const { return CurrentCheckpoint; }
-	int32 GetTotalCheckpoints() const { return TotalCheckpoints; }
+	float GetBestHeightMeters() const { return BestHeightCm / 100.f; }
+	bool IsScrapyard() const { return bScrapyard; }
+	const FVector& GetStart() const { return StartPoint; }
+	void RecordFall();
+	void RestoreRun(int32 NumFalls, float Time, float PeakM);
 	int32 GetFalls() const { return Falls; }
 	bool IsFinished() const { return bFinished; }
 	/** Прогресс до финиша для HUD «как в Only Up»: 0..1 вдоль трассы. */
 	float GetGoalProgress() const;
+	bool IsSpiral() const { return bSpiral; }
+	FRotator GetRouteFrame(const FVector& Pos) const;
+	float ProgressAxis(const FVector& Pos) const { return bSpiral ? Pos.Z : Pos.X; }
+	float GetRouteFraction(const FVector& Pos) const
+	{
+		return GoalTotalDistanceCm > 0.f ? FMath::Clamp((ProgressAxis(Pos) - StartAxis) / GoalTotalDistanceCm, 0.f, 1.f) : 0.f;
+	}
 	float GetGoalDistanceMeters() const { return GoalTotalDistanceCm / 100.f; }
 	float GetGoalProgressMeters() const { return GoalProgressedCm / 100.f; }
 
 	// --- Управление (вызывает GameMode/триггеры/pawn) ---
-	void SetupRun(const TArray<FVector>& InRespawnPoints, int32 InTotalCheckpoints, float InTrackStartX, float InTrackEndX);
+	void SetupRun(const FVector& Start, bool bInSpiral, bool bInScrapyard, const FVector& Finish);
 	void NotifyFirstMove();
-	void RegisterCheckpointReached(int32 Index);
 	void RequestRespawn(bool bFromFall);
 	void NotifyFinished();
+	void StopClock() { bFirstMoveNotified=false; }
 	/** Вызывается pawn-ом каждый тик для прогресса цели. */
-	void UpdateGoalProgress(float PawnX);
+	void UpdateGoalProgress(const FVector& Pos);
 
 	/** Пион задаётся GameMode-ом; тик GameState проверяет падение по Z. */
 	void SetPlayerPawn(APawn* InPawn);
-	float GetFallZ() const { return FallZ; }
-
-	const TArray<FVector>& GetRespawnPoints() const { return RespawnPoints; }
-	FVector GetRespawnPosition(int32 CheckpointIndex) const;
-
-	UPROPERTY(BlueprintAssignable)
-	FOnCheckpointReached OnCheckpointReached;
 
 	UPROPERTY(BlueprintAssignable)
 	FOnRunFinished OnRunFinished;
@@ -58,27 +60,19 @@ public:
 	UPROPERTY(BlueprintAssignable)
 	FOnFallHappened OnFallHappened;
 
-protected:
-	// Порог падения: ниже этой Z (см) считается «упал с трассы» (решение координатора).
-	UPROPERTY(EditAnywhere, Category = "CheeseRoll")
-	float FallZ = CheeseRollScale::FallZ;
-
-	// Подъём над точкой респауна при телепорте.
-	UPROPERTY(EditAnywhere, Category = "CheeseRoll")
-	float RespawnLift = 100.f;
-
 private:
 	float ElapsedTime = 0.f;
-	bool bFirstMoveNotified = false;   // таймер идёт после первого движения/чекпоинта (Unity _timerRunning)
+	bool bFirstMoveNotified = false;   // таймер идёт после первого движения (Unity _timerRunning)
 	bool bFinished = false;
-	int32 CurrentCheckpoint = 0;       // 0 = старт (Unity-семантика индекса точки респауна)
-	int32 TotalCheckpoints = 0;
+	float BestHeightCm = 0.f;
+	bool bScrapyard = false;
 	int32 Falls = 0;
 
+	UPROPERTY()
 	TObjectPtr<APawn> PlayerPawn;
-	TArray<FVector> RespawnPoints;
-	float TrackStartX = CheeseRollScale::TrackStartX;
-	float TrackEndX = CheeseRollScale::TrackEndX;
+	FVector StartPoint = FVector::ZeroVector;
+	float StartAxis = 0.f;
+	bool bSpiral = false;
 	float GoalTotalDistanceCm = 0.f;
 	float GoalProgressedCm = 0.f;
 };

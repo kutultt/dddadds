@@ -10,6 +10,7 @@ class UInputAction;
 class UInputMappingContext;
 class UCheeseRollProfile;
 class ACheeseRiderPawn;
+class ACameraRig;
 struct FInputActionValue;
 
 /** Пауза (Esc / Gamepad Menu): UI-меню подписывается на этот делегат. */
@@ -21,7 +22,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPauseToggleRequested);
  * Действия создаются кодом (без .uasset):
  *   RollAction  (Axis1D, Cumulative): W/S + левый стик Y (StickAction отдельно).
  *   SteerAction (Axis1D, Cumulative): A/D + левый стик X.
- *   JumpAction / SprintAction / RespawnAction / PauseAction (Boolean).
+ *   JumpAction / PuzzleUseAction / SprintAction / RespawnAction / PauseAction (Boolean).
  * Привязки клавиш берём из профиля (ремап F1/F2); стик — фиксированный
  * (аналоговая ось не ремапится, только масштаб чувствительности).
  */
@@ -58,8 +59,15 @@ protected:
 	UPROPERTY()
 	TObjectPtr<UInputAction> StickAction;
 
+	/** Правый стик: Axis2D — обзор камеры (орбита вокруг пиона), фиксированная привязка Gamepad_Right2D. */
+	UPROPERTY()
+	TObjectPtr<UInputAction> LookAction;
+
 	UPROPERTY()
 	TObjectPtr<UInputAction> JumpAction;
+
+	UPROPERTY()
+	TObjectPtr<UInputAction> PuzzleUseAction;
 
 	UPROPERTY()
 	TObjectPtr<UInputAction> SprintAction;
@@ -81,10 +89,14 @@ protected:
 	float KbSteerValue = 0.f;
 	FVector2D StickValue = FVector2D::ZeroVector;
 	float StickScale = 1.f;
+	FVector2D LookStickValue = FVector2D::ZeroVector;
 
 	void CreateActions();
 	void RebuildMappingContext();
 	void ApplyGraphicsFromProfile();
+
+	/** Обзор камеры: мышь (free-look) + правый стик → орбита ACameraRig. Только в игровом режиме ввода. */
+	void ApplyCameraLook(float DeltaTime);
 
 	// --- Обработчики Enhanced Input ---
 	void OnRollTriggered(const FInputActionValue& Value);
@@ -93,8 +105,12 @@ protected:
 	void OnSteerCompleted();
 	void OnStickTriggered(const FInputActionValue& Value);
 	void OnStickCompleted();
+	void OnLookTriggered(const FInputActionValue& Value);
+	void OnLookCompleted();
 	void OnJumpStarted();
 	void OnJumpReleased();
+	void OnPuzzleUseStarted();
+	void OnPuzzleUseReleased();
 	void OnSprintStarted();
 	void OnSprintCompleted();
 	void OnRespawn();

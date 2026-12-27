@@ -4,7 +4,7 @@
 #include "CGGameState.h"
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
-#include "GameFramework/Character.h"
+#include "CheeseRiderPawn.h"
 
 ACGCheckpointTrigger::ACGCheckpointTrigger()
 {
@@ -33,18 +33,11 @@ void ACGCheckpointTrigger::OnOverlap(UPrimitiveComponent* OverlappedComp, AActor
 		return;
 	}
 
-	if (UWorld* World = GetWorld())
+	auto* Rider = Cast<ACheeseRiderPawn>(OtherActor);
+	if (!IsFinish || !Rider || Rider->HasSlipped() || Rider->IsOnFoot()) return;
+	if (auto* GS = GetWorld()->GetGameState<ACheeseRollGameState>())
 	{
-		if (ACheeseRollGameState* GS = World->GetGameState<ACheeseRollGameState>())
-		{
-			if (IsFinish)
-			{
-				GS->NotifyFinished();
-			}
-			else
-			{
-				GS->RegisterCheckpointReached(CheckpointIndex);
-			}
-		}
+		if (GS->IsScrapyard()) Rider->ReachRim();
+		else GS->NotifyFinished();
 	}
 }

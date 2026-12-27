@@ -2,6 +2,9 @@
 
 #include "CGGameMode.h"
 #include "CGGameState.h"
+#include "CGCheckpointTrigger.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerStart.h"
 #include "CGPlayerController.h"
 #include "CGCameraRig.h"
 #include "CheeseRiderPawn.h"
@@ -15,44 +18,43 @@ ACGGameMode::ACGGameMode()
 	DefaultPawnClass = ACheeseRiderPawn::StaticClass();
 }
 
-FVector ACGGameMode::GetPlayerSpawnPosition()
+void ACGGameMode::InitGameState()
 {
-	// mapping.md раздел 5: PlayerSpawn = центр сыра над стартовой доской
-	// (верх доски z=8 + R=70 + запас ≈1).
-	return FVector(CheeseRollScale::TrackStartX, 0.f, 79.f);
-}
-
-void ACGGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
-{
-	Super::InitGame(MapName, Options, ErrorMessage);
-
-	if (ACheeseRollGameState* GS = GetGameState<ACheeseRollGameState>())
+	Super::InitGameState();
+	// The map owns all positions. InitGame runs before the GameState exists.
+	FVector Start(0, 0, CheeseRollScale::WheelRadius + 2.f);
+	bool bSpiral = false;
+	bool bScrapyard = false;
+	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
 	{
-		// Точки респауна из mapping.md раздел 5 (UE см):
-		// 0 — старт (доска), 1..3 — чекпоинты вдоль трассы.
-		const TArray<FVector> RespawnPoints = {
-			FVector(-460.f, 0.f, 8.f),
-			FVector(-140.f, 0.f, 0.f),
-			FVector(320.f, 0.f, 0.f),
-			FVector(392.f, 0.f, 0.f)
-		};
-
-		GS->SetupRun(RespawnPoints, /*InTotalCheckpoints=*/3,
-			CheeseRollScale::TrackStartX, CheeseRollScale::TrackEndX);
+		Start = It->GetActorLocation();
+		bSpiral = It->ActorHasTag(TEXT("SpiralStart"));
+		bScrapyard = It->ActorHasTag(TEXT("PitStart"));
+		break;
 	}
+	FVector Finish = Start;
+	for (TActorIterator<ACGCheckpointTrigger> It(GetWorld()); It; ++It)
+	{
+		if (It->IsFinish)
+		{
+			Finish = It->GetActorLocation() + It->RespawnOffset;
+		}
+	}
+	GetGameState<ACheeseRollGameState>()->SetupRun(Start, bSpiral, bScrapyard, Finish);
 }
 
 void ACGGameMode::RestartPlayer(AController* NewPlayer)
 {
-	// Если на уровне нет PlayerStart — спавним над стартовой доской сами.
-	if (NewPlayer && !NewPlayer->GetPawn() && FindPlayerStart(NewPlayer) == nullptr)
+	if (!NewPlayer) return;
+	ACheeseRollGameState* GS = GetGameState<ACheeseRollGameState>();
+	const FVector Start = GS->GetStart();
+	RestartPlayerAtTransform(NewPlayer, FTransform(FRotator::ZeroRotator, Start));
+	GS->SetPlayerPawn(NewPlayer->GetPawn());
+	if (CameraRig)
 	{
-		RestartPlayerAtTransform(NewPlayer,
-			FTransform(FRotator::ZeroRotator, GetPlayerSpawnPosition()));
-		return;
+		CameraRig->SetTarget(NewPlayer->GetPawn());
+		if (APlayerController* PC = Cast<APlayerController>(NewPlayer)) PC->SetViewTarget(CameraRig);
 	}
-
-	Super::RestartPlayer(NewPlayer);
 }
 
 void ACGGameMode::PostLogin(APlayerController* NewPlayer)
@@ -94,9 +96,4 @@ void ACGGameMode::PostLogin(APlayerController* NewPlayer)
 		}
 	}
 
-	// GameState: регистрируем пиона (тикет проверяет падение по FallZ).
-	if (ACheeseRollGameState* GS = GetGameState<ACheeseRollGameState>())
-	{
-		GS->SetPlayerPawn(NewPlayer->GetPawn());
-	}
 }

@@ -44,7 +44,8 @@ enum class ERollInputAction : uint8
 	Jump,
 	Sprint,
 	Respawn,
-	Pause
+	Pause,
+	PuzzleUse
 };
 
 /** Привязка действия: отдельно клавиатура и геймпад (F1). */
@@ -124,7 +125,7 @@ public:
 	UPROPERTY()
 	TSet<ECheeseSkin> UnlockedSkins;
 
-	/** Надетые скины/аксессуары (F5). White взаимоисключающ с аксессуарами. */
+	/** Надетые аксессуары. */
 	UPROPERTY()
 	TSet<ECheeseSkin> EquippedSkins;
 };

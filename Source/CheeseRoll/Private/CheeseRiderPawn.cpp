@@ -1,32 +1,19 @@
 #include "CheeseRiderPawn.h"
+#include "DepthAudio.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "CheeseMouse.h"
 #include "CGGameState.h"
+#include "CGLaunchPad.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
 #include "PhysicsEngine/BodyInstance.h"
-#include "Misc/Paths.h"
-
-namespace
-{
-	/** Загружает /Game/Models/<Name>.<Name>; если ассет ещё не импортирован — тихо nullptr. */
-	UStaticMesh* LoadModelMesh(const TCHAR* AssetName)
-	{
-		const FString AssetPath = FPaths::ProjectContentDir() / FString::Printf(TEXT("Models/%s.uasset"), AssetName);
-		if (!FPaths::FileExists(AssetPath))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[CheeseRider] Модель не найдена: %s (импортируйте FBX через editor-python)"), AssetName);
-			return nullptr;
-		}
-		const FString ObjPath = FString::Printf(TEXT("/Game/Models/%s.%s"), AssetName, AssetName);
-		return Cast<UStaticMesh>(StaticLoadObject(UStaticMesh::StaticClass(), nullptr, *ObjPath));
-	}
-}
+#include "PhysicalMaterials/PhysicalMaterial.h"
 
 ACheeseRiderPawn::ACheeseRiderPawn()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	CreateDefaultSubobject<UDepthAudio>(TEXT("DepthAudio"));
 	// Пион вращается физикой, а не контроллером.
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationPitch = false;
@@ -46,36 +33,36 @@ ACheeseRiderPawn::ACheeseRiderPawn()
 	CheeseMeshComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CheeseVisual"));
 	CheeseMeshComp->SetupAttachment(CapsuleComp);
 	CheeseMeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	// Импорт FBX вышел осями Blender==UE: ось цилиндра сыра легла вдоль локальной X,
-	// а по маппингу (mapping.md §1: «ось цилиндра Unity X -> UE Y») она должна быть
-	// вдоль Y (ось качения, torque вокруг Y). Доворачиваем визуал на yaw+90.
-	CheeseMeshComp->SetRelativeRotation(FRotator(0.f, 90.f, 0.f));
-
-	CheeseMeshPath = FSoftObjectPath(TEXT("/Game/Models/Cheese.Cheese"));
+	// Keep the disc vertical even when the spherical collider rolls sideways.
+	CheeseMeshComp->SetAbsolute(false, true, false);
 }
 
 void ACheeseRiderPawn::BeginPlay()
 {
 	Super::BeginPlay();
+	FCoreDelegates::OnPreExit.AddUObject(this,&ThisClass::SaveOnExit);
 
 	// Физика тела (порт EnsureRb): масса, демпферы, CCD.
 	CapsuleComp->SetCapsuleRadius(WheelRadius);
 	CapsuleComp->SetCapsuleHalfHeight(WheelRadius);
+	// A soft cheese rind absorbs the normal impulse. Only launch pads add energy.
+	UPhysicalMaterial* Rind = NewObject<UPhysicalMaterial>(this);
+	Rind->Restitution = 0.f;
+	Rind->bOverrideRestitutionCombineMode = true;
+	Rind->RestitutionCombineMode = EFrictionCombineMode::Min;
+	Rind->Friction = .6f;
+	CapsuleComp->SetPhysMaterialOverride(Rind);
 	CapsuleComp->SetSimulatePhysics(true);
 
 	if (FBodyInstance* BI = CapsuleComp->GetBodyInstance())
 	{
-		BI->SetMassOverride(MassKg, true);
-		BI->AngularDamping = AngularDamping;
-		BI->LinearDamping = LinearDamping;
+		CapsuleComp->SetMassOverrideInKg(NAME_None, MassKg, true);
+		CapsuleComp->SetAngularDamping(AngularDamping);
+		CapsuleComp->SetLinearDamping(LinearDamping);
 		BI->SetUseCCD(true);
 	}
 
-	// Визуальный сыр — ребёнок корня, катится вместе с ним.
-	if (UStaticMesh* CheeseMesh = LoadModelMesh(TEXT("Cheese")))
-	{
-		CheeseMeshComp->SetStaticMesh(CheeseMesh);
-	}
+	CheeseMeshComp->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, CheeseRollMeshPaths::Cheese));
 
 	// Мышь — отдельный актор (позицию/курс задаёт этот пион в тике).
 	if (!MouseActor)
@@ -84,6 +71,7 @@ void ACheeseRiderPawn::BeginPlay()
 		if (MouseActor)
 		{
 			MouseActor->SetOwner(this);
+			UpdateRiderVisuals(0.f);
 		}
 	}
 
@@ -99,35 +87,54 @@ void ACheeseRiderPawn::BeginPlay()
 	}
 }
 
+void ACheeseRiderPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	SaveOnExit();
+	FCoreDelegates::OnPreExit.RemoveAll(this);
+	if (IsValid(MouseActor)) MouseActor->Destroy();
+	Super::EndPlay(EndPlayReason);
+}
+
 void ACheeseRiderPawn::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
 	const bool bFinished = GetRunState() && GetRunState()->IsFinished();
 
-	// После финиша ввод запрещён (Unity: Update early-return), физика катится до остановки.
+	if (IsOnFoot())
+	{
+		TickAdventure(DeltaTime);
+		return;
+	}
+	if (HasSlipped())
+	{
+		Slide(DeltaTime);
+		if (auto* GS = GetRunState()) GS->UpdateGoalProgress(GetActorLocation());
+		return;
+	}
 	if (bFinished)
 	{
-		RollValue = 0.f;
-		SteerValue = 0.f;
+		RollValue = SteerValue = 0.f;
 		bSprint = false;
 	}
 
+	FadeAlpha = FMath::Max(0.f, FadeAlpha - DeltaTime/.42f);
+	if (FadeAlpha > 0.f) RollValue=SteerValue=0.f;
 	TimeSinceJump += DeltaTime;
 
 	ApplyWheelPhysics(DeltaTime);
+	if (!bFinished) UpdateBalance(DeltaTime);
 
 	if (bCharging && !bFinished)
 	{
 		UpdateCharge(DeltaTime);
 	}
 
-	UpdateMouseVisual(DeltaTime);
 
 	// Прогресс цели для HUD «как в Only Up» (F6); падение проверяет GameState::Tick.
 	if (ACheeseRollGameState* GS = GetRunState())
 	{
-		GS->UpdateGoalProgress(GetActorLocation().X);
+		GS->UpdateGoalProgress(GetActorLocation());
 	}
 }
 
@@ -142,7 +149,7 @@ void ACheeseRiderPawn::RollInput(float Value)
 		return;
 	}
 	RollValue = FMath::Clamp(Value, -1.f, 1.f);
-	if (!FMath::IsNearlyZero(Value))
+	if (!IsOnFoot() && !FMath::IsNearlyZero(Value))
 	{
 		NotifyFirstMove();
 	}
@@ -155,52 +162,38 @@ void ACheeseRiderPawn::SteerInput(float Value)
 
 void ACheeseRiderPawn::JumpStarted()
 {
-	if (GetRunState() && GetRunState()->IsFinished())
-	{
-		return;
-	}
-	// Заряд начинается только стоя на земле (или в коайот-окне) и по истечении кулдауна.
-	if (!(bGrounded || TimeSinceGrounded < CoyoteTime))
-	{
-		return;
-	}
-	if (TimeSinceJump < JumpCooldown)
-	{
-		return;
-	}
+	if (Chapter==5) { GetRunState()->NotifyFinished(); return; }
+	if (IsPrologue()) { SetBeat(4); return; }
+	if (IsSearching()) { FootJump(); return; }
+	if (IsOnFoot()) return;
+	if (CanGrab()) { EndSlide(GrabPoint); return; }
+	if (FadeAlpha > 0.f) return;
+	if (HasSlipped() || (GetRunState() && GetRunState()->IsFinished())) return;
+	// Start charging during flight as well as on the ground. Only launch from support.
+	JumpBuffer = 0.f;
 	bCharging = true;
-	ChargeAlpha = 0.f;
+	ChargeAlpha = MinJumpFraction;
 	NotifyFirstMove();
 }
 
 void ACheeseRiderPawn::JumpReleased()
 {
-	if (!bCharging)
-	{
-		return;
-	}
+	if (!bCharging) return;
 	bCharging = false;
-	const float Charge = ChargeAlpha;
+	const float VerticalSpeed = JumpImpulse * ChargeAlpha / MassKg;
 	ChargeAlpha = 0.f;
+	if (HasSlipped() || (GetRunState() && GetRunState()->IsFinished())) return;
 
-	if (GetRunState() && GetRunState()->IsFinished())
+	if (TimeSinceJump >= JumpCooldown && (bGrounded || TimeSinceGrounded < CoyoteTime))
 	{
-		return;
+		Launch(VerticalSpeed, false);
 	}
-	if (TimeSinceJump < JumpCooldown)
+	else
 	{
-		return;
+		// Forgive a release up to 120 ms before landing, once. Springs take priority.
+		JumpBuffer = .12f;
+		BufferedImpulse = VerticalSpeed;
 	}
-	if (!(bGrounded || TimeSinceGrounded < CoyoteTime))
-	{
-		return;
-	}
-
-	// F4: импульс × заряд; тап = минимальный прыжок (доля полного).
-	const float Scale = FMath::Max(MinJumpFraction, Charge);
-	CapsuleComp->AddImpulse(FVector(0.f, 0.f, JumpImpulse * Scale));
-	TimeSinceJump = 0.f;
-	NotifyFirstMove();
 }
 
 void ACheeseRiderPawn::SprintInput(bool bInSprint)
@@ -210,6 +203,9 @@ void ACheeseRiderPawn::SprintInput(bool bInSprint)
 
 void ACheeseRiderPawn::RespawnRequested()
 {
+	if (IsSearching()) { if (IsInPuzzle()) ResetRoom(); else StartWalk(Chapter); return; }
+	if (IsOnFoot()) return;
+	if (HasSlipped()) return;
 	if (ACheeseRollGameState* GS = GetRunState())
 	{
 		GS->RequestRespawn(false);
@@ -227,6 +223,7 @@ void ACheeseRiderPawn::SetEquippedSkins(const TArray<ECheeseSkin>& InSkins)
 
 void ACheeseRiderPawn::TeleportTo(const FVector& Pos)
 {
+	SetRolling(true);
 	SetActorLocation(Pos, false, nullptr, ETeleportType::TeleportPhysics);
 
 	if (CapsuleComp->IsSimulatingPhysics())
@@ -235,8 +232,18 @@ void ACheeseRiderPawn::TeleportTo(const FVector& Pos)
 		CapsuleComp->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector);
 	}
 
+	Balance = BalanceRate = Grade = PriorSpeed = FVector2D::ZeroVector;
+	EdgeTime = SwayPhase = GrabTime = SettleTime = FadeAlpha = 0.f;
+	RemountTime = -1.f;
+	bIcy = bBumpy = false;
+	SlipTime = -1.f;
+	JumpBuffer = BufferedImpulse = ImpactSpeed = 0.f;
 	MouseYaw = 0.f;
-	BobPhase = 0.f;
+	RollAngle = 0.f;
+	TimeSinceJump = JumpCooldown;
+	bGrounded = false;
+	TimeSinceGrounded = CoyoteTime;
+	if (MouseActor) MouseActor->ResetGait();
 	bCharging = false;
 	ChargeAlpha = 0.f;
 }
@@ -257,95 +264,121 @@ namespace
 
 void ACheeseRiderPawn::ApplyWheelPhysics(float DeltaTime)
 {
-	// Grounded: луч вниз из центра, исключая себя (Unity: Raycast + игнор своего Rigidbody).
-	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(CheeseGroundCheck), false, this);
-	QueryParams.AddIgnoredComponent(CapsuleComp.Get());
-
-	FHitResult Hit;
+	if (!CapsuleComp->IsSimulatingPhysics()) return;
 	const FVector Start = GetActorLocation();
-	bGrounded = GetWorld()->LineTraceSingleByChannel(
-		Hit, Start, Start - FVector(0.f, 0.f, GroundCheckDist), ECC_Visibility, QueryParams);
-
+	const FVector Velocity = CapsuleComp->GetPhysicsLinearVelocity();
+	const auto* Run = GetRunState();
+	const FRotator Frame = Run ? Run->GetRouteFrame(Start) : FRotator::ZeroRotator;
+	const FVector Local = Frame.UnrotateVector(Velocity);
+	// A short, inset wheel sweep keeps contact over rounded rims. A side scrape
+	// cannot recharge the jump and an ascending wheel cannot fire a spring.
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(CheeseGroundCheck), false, this);
+	FHitResult Hit;
+	const float Probe = WheelRadius - 4.f;
+	bGrounded = Velocity.Z <= 100.f && TimeSinceJump > .12f &&
+		GetWorld()->SweepSingleByChannel(Hit, Start, Start - FVector::UpVector*(GroundCheckDist-Probe),
+			FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(Probe), Query) &&
+		Hit.ImpactNormal.Z > .72;
+	if (bGrounded)
+	{
+		const FVector Normal = Frame.UnrotateVector(Hit.ImpactNormal);
+		Grade = FVector2D(Normal.Y, Normal.X);
+		bIcy = Hit.GetActor() && Hit.GetActor()->ActorHasTag(TEXT("Ice"));
+		bBumpy = Hit.GetActor() && Hit.GetActor()->ActorHasTag(TEXT("Bumps"));
+	}
 	TimeSinceGrounded = bGrounded ? 0.f : TimeSinceGrounded + DeltaTime;
+	ImpactSpeed = bGrounded ? ImpactSpeed : FMath::Max(0.f, -float(Velocity.Z));
 
-	if (!CapsuleComp->IsSimulatingPhysics())
+	// Drive the point of contact without fighting gravity or cancelling the
+	// impulse from a wall. Matching spin to translation avoids a second kick on landing.
+	const float Cruise = Run && Run->IsSpiral() ? 520.f : MaxRollSpeed * WheelRadius;
+	const float Forward = RollValue * (RollValue < 0.f ? MaxReverseSpeed*WheelRadius
+		: Cruise * (bSprint ? SprintMultiplier : 1.f));
+	const float Traction = bIcy ? .28f : 1.f;
+	const float Grip = bGrounded ? Traction : (FMath::IsNearlyZero(RollValue) ? .055f : .28f);
+	const float Accel = (FMath::IsNearlyZero(RollValue) ? RollDecel : RollAccel) * WheelRadius;
+	const float X = MoveTowardsFloat(Local.X, Forward, Accel * Grip * DeltaTime);
+	const float Y = MoveTowardsFloat(Local.Y, SideSpeed * SteerValue, SideAccel * (bGrounded ? Traction : .48f) * DeltaTime);
 	{
-		return;
+		const FVector Delta = Frame.RotateVector(FVector(X-Local.X,Y-Local.Y,0.));
+		CapsuleComp->SetPhysicsLinearVelocity(bGrounded ? FVector::VectorPlaneProject(Delta,Hit.ImpactNormal) : Delta,true);
+		if (bGrounded)
+		{
+			CapsuleComp->SetPhysicsAngularVelocityInRadians(Frame.RotateVector(FVector(-Y,X,0.)/WheelRadius));
+		}
 	}
 
-	const FVector AngVel = CapsuleComp->GetPhysicsAngularVelocityInRadians();
+	if (bGrounded && Run && !Run->IsFinished())
+	{
+		if (auto* Pad = Cast<ACGLaunchPad>(Hit.GetActor()))
+		{
+			Launch(Pad->Fire(ImpactSpeed), true);
+		}
+		else if (JumpBuffer > 0.f)
+		{
+			Launch(BufferedImpulse, false);
+		}
+	}
+	if (bGrounded) ImpactSpeed = 0.f;
+	JumpBuffer = FMath::Max(0.f, JumpBuffer - DeltaTime);
+}
 
-	// --- Продольное вращение: ось качения в UE — Y; +ω_y => движение в +X (вперёд) ---
-	float Target = 0.f;
-	const float EffMax = MaxRollSpeed * (bSprint ? SprintMultiplier : 1.f);
-	if (RollValue > 0.f)
+void ACheeseRiderPawn::Launch(float VerticalSpeed, bool bSpring)
+{
+	// Set a repeatable takeoff velocity, even just after rolling off an edge.
+	FVector V = CapsuleComp->GetPhysicsLinearVelocity();
+	V.Z = VerticalSpeed;
+	if (bSpring)
 	{
-		Target = EffMax * RollValue;
+		// A lip angled down the course gives slow arrivals enough forward momentum.
+		const FVector Along = GetRunState()->GetRouteFrame(GetActorLocation()).Vector();
+		const double AlongSpeed = FVector::DotProduct(V, Along);
+		V += Along * (FMath::Clamp(AlongSpeed, 480., 555.) - AlongSpeed);
 	}
-	else if (RollValue < 0.f)
-	{
-		Target = MaxReverseSpeed * RollValue; // RollValue отрицателен
-	}
-
-	const float Accel = FMath::IsNearlyZero(Target) ? RollDecel : RollAccel;
-	const float NewW = MoveTowardsFloat(AngVel.Y, Target, Accel * DeltaTime);
-	const float DW = NewW - AngVel.Y;
-	if (!FMath::IsNearlyZero(DW))
-	{
-		// Эквивалент Unity AddTorque(ForceMode.VelocityChange): Δω задаётся напрямую.
-		CapsuleComp->SetPhysicsAngularVelocityInRadians(FVector(0.f, DW, 0.f), /*bAddToCurrent*/ true);
-	}
-
-	// --- Руление вокруг Z (знак как в Unity: A=+1; проверить плейтестом, риск №5) ---
-	const float TargetWy = SteerValue * MaxYawRate;
-	const float NewWy = MoveTowardsFloat(AngVel.Z, TargetWy, YawAccel * DeltaTime);
-	const float DWy = NewWy - AngVel.Z;
-	if (!FMath::IsNearlyZero(DWy))
-	{
-		CapsuleComp->SetPhysicsAngularVelocityInRadians(FVector(0.f, 0.f, DWy), /*bAddToCurrent*/ true);
-	}
+	CapsuleComp->SetPhysicsLinearVelocity(V);
+	bGrounded = false;
+	TimeSinceGrounded = CoyoteTime;
+	TimeSinceJump = JumpBuffer = ImpactSpeed = 0.f;
+	NotifyFirstMove();
 }
 
 void ACheeseRiderPawn::UpdateCharge(float DeltaTime)
 {
-	// Заряд 0→1 за ChargeTime (F4); в воздухе продолжает копить (прощение),
-	// но прыжок по отпуску — только стоя/в коайот-окне.
-	ChargeAlpha = FMath::Min(1.f, ChargeAlpha + DeltaTime / ChargeTime);
+	ChargeAlpha = FMath::Min(1.f, ChargeAlpha + (1.f-MinJumpFraction)*DeltaTime / FMath::Max(ChargeTime,.01f));
 }
 
 // ---------------------------------------------------------------------------
 // Мышь (порт LateUpdate)
 // ---------------------------------------------------------------------------
 
-void ACheeseRiderPawn::UpdateMouseVisual(float DeltaTime)
+void ACheeseRiderPawn::UpdateRiderVisuals(float DeltaTime)
 {
 	if (!MouseActor)
 	{
 		return;
 	}
 
-	FVector Pos = GetActorLocation() + FVector(0.f, 0.f, MouseStandHeight);
+	if (IsOnFoot()) { PoseOnFoot(DeltaTime); return; }
+	if (HasSlipped()) { AnimateSlip(DeltaTime); return; }
 
-	const float Speed = CapsuleComp->GetPhysicsLinearVelocity().Size();
-	if (bGrounded && Speed > BobSpeedThreshold)
-	{
-		// Лёгкое покачивание при езде («шевеление ножками»).
-		BobPhase += DeltaTime * BobFrequency;
-		Pos.Z += FMath::Sin(BobPhase) * BobAmplitude * FMath::Min(Speed / BobSpeedRange, 1.f);
-	}
-	MouseActor->SetActorLocation(Pos, false, nullptr, ETeleportType::TeleportPhysics);
-
-	// Мышь всегда вертикальна и смотрит по направлению движения (сглаженный курс).
-	FVector V = CapsuleComp->GetPhysicsLinearVelocity();
-	V.Z = 0.f;
-	if (V.SizeSquared() > MouseYawSpeedSqThreshold)
-	{
-		// UE: вперёд = +X, поэтому Atan2(Y, X) (в Unity было Atan2(X, Z)).
-		const float TargetYaw = FMath::Atan2(V.Y, V.X) * (180.f / PI);
-		const float Delta = FMath::FindDeltaAngleDegrees(MouseYaw, TargetYaw);
-		MouseYaw += Delta * FMath::Min(MouseYawSmooth * DeltaTime, 1.f);
-	}
-	MouseActor->SetActorRotation(FRotator(0.f, MouseYaw, 0.f), ETeleportType::TeleportPhysics);
+	// Integrate travel in the heading frame. Reverse rolls the same wheel backwards.
+	const ACheeseRollGameState* Run = GetRunState();
+	const FRotator Frame = Run ? Run->GetRouteFrame(GetActorLocation()) : FRotator::ZeroRotator;
+	const FVector V = Frame.UnrotateVector(CapsuleComp->GetPhysicsLinearVelocity());
+	const float Heading = FMath::RadiansToDegrees(FMath::Atan2(V.Y, FMath::Max(180., FMath::Abs(V.X))));
+	const float TargetYaw = V.SizeSquared2D() > MouseYawSpeedSqThreshold ? FMath::Clamp(Heading, -55.f, 55.f) : 0.f;
+	MouseYaw = FMath::FInterpTo(MouseYaw, TargetYaw, DeltaTime, MouseYawSmooth);
+	const FRotator Facing(0.f, Frame.Yaw + MouseYaw, 0.f);
+	const FVector Axle = Facing.RotateVector(FVector::RightVector);
+	const float Travel = bGrounded ? FVector::DotProduct(V, FRotator(0.f, MouseYaw, 0.f).Vector())
+		: FVector::DotProduct(CapsuleComp->GetPhysicsAngularVelocityInRadians(), Axle) * WheelRadius;
+	RollAngle = FMath::Fmod(RollAngle + Travel * DeltaTime / WheelRadius, 2.f * PI);
+	CheeseMeshComp->SetWorldRotation(Facing.Quaternion() * FQuat(FVector::RightVector, RollAngle));
+	// Keep the contact frame level. Only the skeleton leans and bobs.
+	const FVector Top = GetActorLocation() + FVector::UpVector * MouseStandHeight
+		+ Facing.RotateVector(FVector::RightVector) * (4.5f * Balance.X) + Facing.Vector() * (3.f * Balance.Y);
+	MouseActor->SetActorLocationAndRotation(Top, Facing, false, nullptr, ETeleportType::TeleportPhysics);
+	MouseActor->UpdateGait(DeltaTime, Travel, V, bGrounded, ChargeAlpha, MouseStandHeight, Balance.X, Balance.Y);
 }
 
 ACheeseRollGameState* ACheeseRiderPawn::GetRunState() const

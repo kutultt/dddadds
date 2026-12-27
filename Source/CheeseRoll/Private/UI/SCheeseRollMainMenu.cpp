@@ -1,6 +1,7 @@
 #include "UI/SCheeseRollMainMenu.h"
 
 #include "UI/CheeseRollUIStyle.h"
+#include "DepthSave.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -12,24 +13,33 @@ void SCheeseRollMainMenu::PrivateRegisterAttributes(FSlateAttributeInitializer& 
 void SCheeseRollMainMenu::Construct(const FArguments& InArgs)
 {
 	OnEvent = InArgs._OnEvent;
+	auto Title = CheeseRollUIStyle::MakeLocalizedText(LocalizedTexts, TEXT("Menu.Title"),
+		CheeseRollUIStyle::TitleFont(), CheeseRollUIStyle::Accent);
+	auto Subtitle=CheeseRollUIStyle::MakeLocalizedText(LocalizedTexts,TEXT("Menu.Subtitle"),
+		CheeseRollUIStyle::ButtonFont(),CheeseRollUIStyle::TextMain);
+	Subtitle->SetAutoWrapText(false);
+	Subtitle->SetShadowOffset(FVector2D(1.f,2.f));
+	Title->SetShadowOffset(FVector2D(2.f, 3.f));
+	Title->SetShadowColorAndOpacity(FLinearColor(.012f, .031f, .041f, .95f));
 
 	ChildSlot
 	[
-		SNew(SBorder)
-		.BorderBackgroundColor(CheeseRollUIStyle::Background)
+		SNew(SBox).HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(42.f, 0.f)
 		[
 			SNew(SVerticalBox)
 			// Заголовок
 			+ SVerticalBox::Slot()
 			.AutoHeight()
-			.Padding(0.f, 60.f, 0.f, 48.f)
+			.Padding(0.f, 0.f, 0.f, 4.f)
 			.HAlign(HAlign_Center)
 			.VAlign(VAlign_Center)
 			[
-				CheeseRollUIStyle::MakeLocalizedText(
-					LocalizedTexts, TEXT("Menu.Title"),
-					CheeseRollUIStyle::TitleFont(), CheeseRollUIStyle::Accent)
+				Title
 			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,0,0,10)
+			[ Subtitle ]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[ SAssignNew(MemoryCount,STextBlock).Font(CheeseRollUIStyle::ButtonFont()).ColorAndOpacity(CheeseRollUIStyle::Accent).Margin(FMargin(0,4,0,12)) ]
 			// Кнопки
 			+ SVerticalBox::Slot()
 			.AutoHeight()
@@ -48,6 +58,16 @@ void SCheeseRollMainMenu::Construct(const FArguments& InArgs)
 			[
 				SNew(SBox).WidthOverride(320.f)
 				[
+					SAssignNew(ContinueRow,SBox)
+					[
+						MakeMenuButton(TEXT("Menu.Continue"),ECheeseRollMainMenuEvent::Resume)
+					]
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(8.f,6.f).HAlign(HAlign_Center)
+			[
+				SNew(SBox).WidthOverride(320.f)
+				[
 					MakeMenuButton(TEXT("Menu.Settings"), ECheeseRollMainMenuEvent::Settings)
 				]
 			]
@@ -58,7 +78,7 @@ void SCheeseRollMainMenu::Construct(const FArguments& InArgs)
 			[
 				SNew(SBox).WidthOverride(320.f)
 				[
-					MakeMenuButton(TEXT("Menu.Skins"), ECheeseRollMainMenuEvent::Skins)
+					SAssignNew(SkinsRow,SBox)[MakeMenuButton(TEXT("Menu.Skins"), ECheeseRollMainMenuEvent::Skins)]
 				]
 			]
 			+ SVerticalBox::Slot()
@@ -68,7 +88,11 @@ void SCheeseRollMainMenu::Construct(const FArguments& InArgs)
 			[
 				SNew(SBox).WidthOverride(320.f)
 				[
-					MakeMenuButton(TEXT("Menu.Quit"), ECheeseRollMainMenuEvent::Quit)
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[ SAssignNew(QuitRow,SBox)[MakeMenuButton(TEXT("Menu.Quit"), ECheeseRollMainMenuEvent::Quit)] ]
+					+ SVerticalBox::Slot().AutoHeight()
+					[ SAssignNew(BackRow,SBox)[MakeMenuButton(TEXT("HUD.Win.Menu"), ECheeseRollMainMenuEvent::ReturnToMenu)] ]
 				]
 			]
 		]
@@ -87,6 +111,8 @@ TSharedRef<SWidget> SCheeseRollMainMenu::MakeMenuButton(const TCHAR* LocKey, ECh
 
 	const ECheeseRollMainMenuEvent EventCopy = Event;
 	return SNew(SButton)
+		.ContentPadding(0.f)
+		.ButtonColorAndOpacity(CheeseRollUIStyle::PanelActive)
 		.OnClicked_Lambda([this, EventCopy]() -> FReply
 		{
 			OnEvent.Broadcast(EventCopy);
@@ -94,8 +120,9 @@ TSharedRef<SWidget> SCheeseRollMainMenu::MakeMenuButton(const TCHAR* LocKey, ECh
 		})
 		[
 			SNew(SBorder)
-			.Padding(10.f)
-			.BorderBackgroundColor(CheeseRollUIStyle::Panel)
+			.Padding(18.f, 12.f)
+			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+			.BorderBackgroundColor(FLinearColor(.025f, .059f, .074f, .97f))
 			[
 				Label
 			]
@@ -105,6 +132,14 @@ TSharedRef<SWidget> SCheeseRollMainMenu::MakeMenuButton(const TCHAR* LocKey, ECh
 void SCheeseRollMainMenu::SetPauseMode(bool bInPauseMode)
 {
 	bPauseMode = bInPauseMode;
+	MemoryCount->SetVisibility(bPauseMode?EVisibility::HitTestInvisible:EVisibility::Collapsed);
+	MemoryCount->SetText(FText::Format(FCheeseRollLocalization::GetText(TEXT("Memory.Counter")),FText::AsNumber(FoundCount)));
+	const EVisibility Front = bPauseMode ? EVisibility::Collapsed : EVisibility::Visible;
+	ContinueRow->SetVisibility(Front);
+	SkinsRow->SetVisibility(Front);
+	QuitRow->SetVisibility(Front);
+	BackRow->SetVisibility(bPauseMode ? EVisibility::Visible : EVisibility::Collapsed);
+	if (!bPauseMode) ContinueRow->SetEnabled(UDepthSave::Read()!=nullptr);
 	if (PlayButtonText.IsValid())
 	{
 		PlayButtonText->SetText(FText::FromString(

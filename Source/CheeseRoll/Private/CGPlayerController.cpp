@@ -1,6 +1,7 @@
 // Copyright CheeseRoll. All Rights Reserved.
 
 #include "CGPlayerController.h"
+#include "CGCameraRig.h"
 #include "CheeseRiderPawn.h"
 #include "UI/CheeseRollProfile.h"
 #include "EnhancedInputComponent.h"
@@ -12,12 +13,22 @@
 #include "InputTriggers.h"
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/GameUserSettings.h"
+#include "GameFramework/PlayerInput.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+
+namespace
+{
+	/** Чувствительность мыши: градусов орбиты на пиксель. */
+	constexpr float MouseLookScale = 0.14f;
+	/** Скорость вращения правым стиком: градусов в секунду. */
+	constexpr float StickLookSpeed = 120.f;
+}
 
 ACheeseRollPlayerController::ACheeseRollPlayerController()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	bAutoManageActiveCameraTarget = false;
 }
 
 void ACheeseRollPlayerController::BeginPlay()
@@ -26,7 +37,7 @@ void ACheeseRollPlayerController::BeginPlay()
 
 	bShowMouseCursor = false;
 
-	CreateActions();
+	if (!RollAction) CreateActions();
 
 	if (!Profile)
 	{
@@ -53,8 +64,14 @@ void ACheeseRollPlayerController::CreateActions()
 	StickAction = NewObject<UInputAction>(this, TEXT("IA_Stick"));
 	StickAction->ValueType = EInputActionValueType::Axis2D;
 
+	LookAction = NewObject<UInputAction>(this, TEXT("IA_Look"));
+	LookAction->ValueType = EInputActionValueType::Axis2D;
+
 	JumpAction = NewObject<UInputAction>(this, TEXT("IA_Jump"));
 	JumpAction->ValueType = EInputActionValueType::Boolean;
+
+	PuzzleUseAction = NewObject<UInputAction>(this, TEXT("IA_PuzzleUse"));
+	PuzzleUseAction->ValueType = EInputActionValueType::Boolean;
 
 	SprintAction = NewObject<UInputAction>(this, TEXT("IA_Sprint"));
 	SprintAction->ValueType = EInputActionValueType::Boolean;
@@ -77,6 +94,7 @@ void ACheeseRollPlayerController::RebuildMappingContext()
 
 	if (MappingContext)
 	{
+		OnPuzzleUseReleased();
 		Subsystem->RemoveMappingContext(MappingContext);
 		MappingContext = nullptr;
 	}
@@ -85,6 +103,7 @@ void ACheeseRollPlayerController::RebuildMappingContext()
 	KbRollValue = 0.f;
 	KbSteerValue = 0.f;
 	StickValue = FVector2D::ZeroVector;
+	LookStickValue = FVector2D::ZeroVector;
 
 	MappingContext = NewObject<UInputMappingContext>(this, TEXT("CheeseRollIMC"));
 
@@ -114,7 +133,7 @@ void ACheeseRollPlayerController::RebuildMappingContext()
 			FEnhancedActionKeyMapping& Mapping = MappingContext->MapKey(Action, Key);
 			if (bNegate)
 			{
-				// S/D и «назад/направо» на геймпаде дают отрицательное значение оси.
+				// S/A и «назад/налево» на геймпаде дают отрицательное значение оси.
 				Mapping.Modifiers.Add(NewObject<UInputModifierNegate>(MappingContext));
 			}
 		};
@@ -125,15 +144,26 @@ void ACheeseRollPlayerController::RebuildMappingContext()
 
 	MapBinding(ERollInputAction::RollForward, RollAction, false);
 	MapBinding(ERollInputAction::RollBack, RollAction, true);
-	MapBinding(ERollInputAction::SteerLeft, SteerAction, false);
-	MapBinding(ERollInputAction::SteerRight, SteerAction, true);
+	MapBinding(ERollInputAction::SteerLeft, SteerAction, true);
+	MapBinding(ERollInputAction::SteerRight, SteerAction, false);
 	MapBinding(ERollInputAction::Jump, JumpAction, false);
+	MapBinding(ERollInputAction::PuzzleUse, PuzzleUseAction, false);
 	MapBinding(ERollInputAction::Sprint, SprintAction, false);
 	MapBinding(ERollInputAction::Respawn, RespawnAction, false);
 	MapBinding(ERollInputAction::Pause, PauseAction, false);
 
 	// Фиксированная привязка стика (аналоговая ось; ремапится только масштаб — F2 «Сенса»).
-	MappingContext->MapKey(StickAction, EKeys::Gamepad_Left2D);
+	auto* MoveDeadZone = NewObject<UInputModifierDeadZone>(MappingContext);
+	MoveDeadZone->LowerThreshold = .13f;
+	MappingContext->MapKey(StickAction, EKeys::Gamepad_Left2D).Modifiers.Add(MoveDeadZone);
+
+	// Правый стик — обзор камеры; привязка фиксированная (как левый стик).
+	if (LookAction)
+	{
+		auto* DeadZone = NewObject<UInputModifierDeadZone>(MappingContext);
+		DeadZone->LowerThreshold = .16f;
+		MappingContext->MapKey(LookAction, EKeys::Gamepad_Right2D).Modifiers.Add(DeadZone);
+	}
 
 	Subsystem->AddMappingContext(MappingContext, /*Priority=*/0);
 }
@@ -141,6 +171,7 @@ void ACheeseRollPlayerController::RebuildMappingContext()
 void ACheeseRollPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
+	if (!RollAction) CreateActions();
 
 	UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent);
 	if (!EnhancedInputComponent)
@@ -156,22 +187,32 @@ void ACheeseRollPlayerController::SetupInputComponent()
 	EnhancedInputComponent->BindAction(SteerAction, ETriggerEvent::Completed, this, &ThisClass::OnSteerCompleted);
 	EnhancedInputComponent->BindAction(StickAction, ETriggerEvent::Triggered, this, &ThisClass::OnStickTriggered);
 	EnhancedInputComponent->BindAction(StickAction, ETriggerEvent::Completed, this, &ThisClass::OnStickCompleted);
+	EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ThisClass::OnLookTriggered);
+	EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Completed, this, &ThisClass::OnLookCompleted);
+	EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Canceled, this, &ThisClass::OnLookCompleted);
 
 	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ThisClass::OnJumpStarted);
 	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ThisClass::OnJumpReleased);
 	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Canceled, this, &ThisClass::OnJumpReleased);
 
+	EnhancedInputComponent->BindAction(PuzzleUseAction, ETriggerEvent::Started, this, &ThisClass::OnPuzzleUseStarted);
+	EnhancedInputComponent->BindAction(PuzzleUseAction, ETriggerEvent::Completed, this, &ThisClass::OnPuzzleUseReleased);
+	EnhancedInputComponent->BindAction(PuzzleUseAction, ETriggerEvent::Canceled, this, &ThisClass::OnPuzzleUseReleased);
+
 	EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Started, this, &ThisClass::OnSprintStarted);
 	EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Completed, this, &ThisClass::OnSprintCompleted);
 	EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Canceled, this, &ThisClass::OnSprintCompleted);
 
-	EnhancedInputComponent->BindAction(RespawnAction, ETriggerEvent::Triggered, this, &ThisClass::OnRespawn);
-	EnhancedInputComponent->BindAction(PauseAction, ETriggerEvent::Triggered, this, &ThisClass::OnPause);
+	EnhancedInputComponent->BindAction(RespawnAction, ETriggerEvent::Started, this, &ThisClass::OnRespawn);
+	EnhancedInputComponent->BindAction(PauseAction, ETriggerEvent::Started, this, &ThisClass::OnPause);
 }
 
 void ACheeseRollPlayerController::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+
+	// Обзор камеры (мышь + правый стик) — не зависит от наличия пиона.
+	ApplyCameraLook(DeltaTime);
 
 	ACheeseRiderPawn* Rider = GetPawn<ACheeseRiderPawn>();
 	if (!Rider)
@@ -183,8 +224,26 @@ void ACheeseRollPlayerController::Tick(float DeltaTime)
 	const float Roll = FMath::Clamp(KbRollValue + StickValue.Y * StickScale, -1.f, 1.f);
 	const float Steer = FMath::Clamp(KbSteerValue + StickValue.X * StickScale, -1.f, 1.f);
 
-	Rider->RollInput(Roll);
-	Rider->SteerInput(Steer);
+	Rider->RollInput(bShowMouseCursor ? 0.f : Roll);
+	Rider->SteerInput(bShowMouseCursor ? 0.f : Steer);
+}
+
+void ACheeseRollPlayerController::ApplyCameraLook(float DeltaTime)
+{
+	if (bShowMouseCursor || !PlayerInput || !IsLocalController())
+	{
+		LookStickValue = FVector2D::ZeroVector;
+		return;
+	}
+
+	ACameraRig* Rig = Cast<ACameraRig>(GetViewTarget());
+	if (!Rig) return;
+
+	// Slate already reports up as positive Y. Mouse deltas are per frame, the stick is a rate.
+	const float DX = PlayerInput->GetRawKeyValue(EKeys::MouseX);
+	const float DY = PlayerInput->GetRawKeyValue(EKeys::MouseY);
+	Rig->AddLookInput(DX * MouseLookScale + LookStickValue.X * StickLookSpeed * DeltaTime,
+		DY * MouseLookScale + LookStickValue.Y * StickLookSpeed * DeltaTime);
 }
 
 // ---------------------------------------------------------------------------
@@ -221,8 +280,19 @@ void ACheeseRollPlayerController::OnStickCompleted()
 	StickValue = FVector2D::ZeroVector;
 }
 
+void ACheeseRollPlayerController::OnLookTriggered(const FInputActionValue& Value)
+{
+	LookStickValue = Value.Get<FVector2D>();
+}
+
+void ACheeseRollPlayerController::OnLookCompleted()
+{
+	LookStickValue = FVector2D::ZeroVector;
+}
+
 void ACheeseRollPlayerController::OnJumpStarted()
 {
+	if (bShowMouseCursor) return;
 	if (ACheeseRiderPawn* Rider = GetPawn<ACheeseRiderPawn>())
 	{
 		Rider->JumpStarted();
@@ -237,8 +307,26 @@ void ACheeseRollPlayerController::OnJumpReleased()
 	}
 }
 
+void ACheeseRollPlayerController::OnPuzzleUseStarted()
+{
+	if (bShowMouseCursor) return;
+	if (auto* Rider = GetPawn<ACheeseRiderPawn>(); Rider && Rider->IsSearching())
+	{
+		Rider->PuzzleUseStarted();
+	}
+}
+
+void ACheeseRollPlayerController::OnPuzzleUseReleased()
+{
+	if (auto* Rider = GetPawn<ACheeseRiderPawn>(); Rider && Rider->IsInPuzzle())
+	{
+		Rider->PuzzleUseReleased();
+	}
+}
+
 void ACheeseRollPlayerController::OnSprintStarted()
 {
+	if (bShowMouseCursor) return;
 	if (ACheeseRiderPawn* Rider = GetPawn<ACheeseRiderPawn>())
 	{
 		Rider->SprintInput(true);
@@ -255,6 +343,7 @@ void ACheeseRollPlayerController::OnSprintCompleted()
 
 void ACheeseRollPlayerController::OnRespawn()
 {
+	if (bShowMouseCursor) return;
 	if (ACheeseRiderPawn* Rider = GetPawn<ACheeseRiderPawn>())
 	{
 		Rider->RespawnRequested();
@@ -263,6 +352,7 @@ void ACheeseRollPlayerController::OnRespawn()
 
 void ACheeseRollPlayerController::OnPause()
 {
+	OnPuzzleUseReleased();
 	OnPauseToggleRequested.Broadcast();
 }
 
@@ -343,7 +433,7 @@ void ACheeseRollPlayerController::ApplyGraphicsFromProfile()
 		if (GEngine)
 		{
 			GEngine->Exec(World, Profile->bShadows ? TEXT("r.ShadowQuality 3") : TEXT("r.ShadowQuality 0"));
-			GEngine->Exec(World, *FString::Printf(TEXT("sg.ViewDistanceScale %f"), Profile->ViewDistance));
+			GEngine->Exec(World, *FString::Printf(TEXT("r.ViewDistanceScale %f"), Profile->ViewDistance));
 		}
 	}
 }

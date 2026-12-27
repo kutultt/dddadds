@@ -22,6 +22,7 @@ UCheeseRollProfile::UCheeseRollProfile()
 	AddBinding(ERollInputAction::Sprint,      EKeys::LeftShift, EKeys::Gamepad_LeftThumbstick);
 	AddBinding(ERollInputAction::Respawn,     EKeys::R, EKeys::Gamepad_Special_Left);
 	AddBinding(ERollInputAction::Pause,       EKeys::Escape, EKeys::Gamepad_Special_Right);
+	AddBinding(ERollInputAction::PuzzleUse,   EKeys::E, EKeys::Gamepad_FaceButton_Left);
 }
 
 UCheeseRollProfile* UCheeseRollProfile::LoadOrCreate()
@@ -34,6 +35,41 @@ UCheeseRollProfile* UCheeseRollProfile::LoadOrCreate()
 		{
 			if (UCheeseRollProfile* Profile = Cast<UCheeseRollProfile>(Loaded))
 			{
+				// Rebuild the map using the current action list. Legacy save games
+				// may contain enum values that no longer represent any input.
+				auto SavedBindings = MoveTemp(Profile->Bindings);
+				Profile->Bindings = GetDefault<UCheeseRollProfile>()->Bindings;
+				for (auto& Entry : Profile->Bindings)
+				{
+					if (const auto* Saved = SavedBindings.Find(Entry.Key))
+					{
+						if (Saved->Keyboard.IsValid()) Entry.Value.Keyboard = Saved->Keyboard;
+						if (Saved->Gamepad.IsValid()) Entry.Value.Gamepad = Saved->Gamepad;
+					}
+				}
+				// Older profiles may already use E or X. Keep every existing action in place.
+				TSet<FKey> InUse;
+				for (const auto& Entry : Profile->Bindings)
+				{
+					if (Entry.Key == ERollInputAction::PuzzleUse) continue;
+					InUse.Add(Entry.Value.Keyboard);
+					InUse.Add(Entry.Value.Gamepad);
+				}
+				auto& Use = Profile->Bindings.FindChecked(ERollInputAction::PuzzleUse);
+				if (InUse.Contains(Use.Keyboard))
+				{
+					for (const FKey& Key : { EKeys::E, EKeys::F, EKeys::Q, EKeys::C, EKeys::V,
+						EKeys::G, EKeys::Z, EKeys::T, EKeys::X })
+						if (!InUse.Contains(Key)) { Use.Keyboard = Key; break; }
+				}
+				if (InUse.Contains(Use.Gamepad))
+				{
+					for (const FKey& Key : { EKeys::Gamepad_FaceButton_Left, EKeys::Gamepad_FaceButton_Top,
+						EKeys::Gamepad_RightShoulder, EKeys::Gamepad_LeftShoulder, EKeys::Gamepad_FaceButton_Right,
+						EKeys::Gamepad_RightThumbstick, EKeys::Gamepad_RightTrigger, EKeys::Gamepad_LeftTrigger,
+						EKeys::Gamepad_FaceButton_Bottom })
+						if (!InUse.Contains(Key)) { Use.Gamepad = Key; break; }
+				}
 				return Profile;
 			}
 		}
@@ -55,8 +91,7 @@ void UCheeseRollProfile::Save(const UCheeseRollProfile* Profile)
 
 FCGActionBinding UCheeseRollProfile::GetDefaultBinding(ERollInputAction Action)
 {
-	UCheeseRollProfile Defaults;
-	const FCGActionBinding* Found = Defaults.Bindings.Find(Action);
+	const FCGActionBinding* Found = GetDefault<UCheeseRollProfile>()->Bindings.Find(Action);
 	return Found ? *Found : FCGActionBinding();
 }
 

@@ -30,7 +30,8 @@ namespace CheeseRollSettings
 		{ ERollInputAction::Jump,        TEXT("Action.Jump") },
 		{ ERollInputAction::Sprint,      TEXT("Action.Sprint") },
 		{ ERollInputAction::Respawn,     TEXT("Action.Respawn") },
-		{ ERollInputAction::Pause,       TEXT("Action.Pause") }
+		{ ERollInputAction::Pause,       TEXT("Action.Pause") },
+		{ ERollInputAction::PuzzleUse,   TEXT("Action.PuzzleUse") },
 	};
 
 	TSharedRef<SWidget> MakeChoice(const TSharedRef<STextBlock>& Label,
@@ -288,7 +289,7 @@ bool SCheeseRollSettingsMenu::HandleCaptureKeyEvent(const FKey& Key)
 	{
 		return false;
 	}
-	if (!Profile || (!bCapturingGamepad && Key == EKeys::Escape))
+	if (!Profile || Key == EKeys::Escape)
 	{
 		EndCapture();
 		return true;
@@ -296,6 +297,19 @@ bool SCheeseRollSettingsMenu::HandleCaptureKeyEvent(const FKey& Key)
 	if (!Key.IsValid())
 	{
 		return false;
+	}
+	if (Key.IsGamepadKey() != bCapturingGamepad) return true;
+
+	for (const auto& Entry : Profile->Bindings)
+	{
+		if (Entry.Key == CapturingAction) continue;
+		if (Entry.Key != ERollInputAction::PuzzleUse && CapturingAction != ERollInputAction::PuzzleUse) continue;
+		if (Key == Entry.Value.Keyboard || Key == Entry.Value.Gamepad)
+		{
+			const auto& Labels = bCapturingGamepad ? GamepadKeyLabels : KeyboardKeyLabels;
+			Labels.FindChecked(CapturingAction)->SetText(FCheeseRollLocalization::GetText(TEXT("Settings.InUse")));
+			return true;
+		}
 	}
 
 	FCGActionBinding& Binding = Profile->Bindings.FindOrAdd(CapturingAction);

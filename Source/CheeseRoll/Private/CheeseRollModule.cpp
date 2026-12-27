@@ -1,10 +1,4 @@
 #include "Modules/ModuleManager.h"
 
-class FCheeseRollModule : public IModuleInterface
-{
-public:
-	virtual void StartupModule() override { }
-	virtual void ShutdownModule() override { }
-};
-
-IMPLEMENT_MODULE(FCheeseRollModule, CheeseRoll)
+// Also supplies the game name and allocator entry points for a monolithic executable.
+IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, CheeseRoll, "CheeseRoll");
