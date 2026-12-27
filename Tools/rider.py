@@ -69,7 +69,7 @@ def brush_coat(obj):
         tuft=z>106 and abs(x-4)<8 and a<7
         ear=z>88 and a>24
         area=sum(face.calc_area() for face in v.link_faces)*1.e4/3
-        density=.96 if cheek or tuft or ear else .48
+        density=.96 if cheek or tuft else .8 if ear else .60
         if rng.random() < min(.93,density*area): roots.append((v,cheek,tuft,ear))
     bm.verts.index_update()
     for v,cheek,tuft,ear in roots:
@@ -101,13 +101,13 @@ def brush_coat(obj):
         base=-n*.23
         mid=sweep*.49+n*.59
         tip=sweep+n*rr(.64,1.16)
-        shade=rr(.86,1.04)
+        shade=rr(.92,1.06)
         verts=[]
         for j,offset in enumerate([base-half,base+half,mid+half*.47,tip]):
             h=bm.verts.new(v.co+offset*(k*.01))
             h[anchors]=v.index+1
             c=v[color]
-            gain=shade*(.79 if j<2 else 1.03 if j==2 else 1.18)
+            gain=shade*(.92 if j<2 else 1.03 if j==2 else 1.12)
             h[color]=(min(1,c[0]*gain),min(1,c[1]*gain),min(1,c[2]*gain),.99)
             verts.append(h)
         for indices in ((0,1,2),(0,2,3)):
@@ -220,9 +220,9 @@ def mouse(white=False):
         m.oval((14.2,8.6*s,46.0),(.55,.45,.5),palms,10,8)
         # Whiskers grow from the paired muzzle pads. Their tips turn gently back.
         for j in range(5):
-            m.curve([(26.3,6.0*s,80.6-j*.73),(28.9,(12-j*.67)*s,81.3-j*1.4),
-                     (29.7,(21-j*1.54)*s,83.2-j*2.35),(24.5-j*.54,(34.5-j*2.1)*s,84.4-j*3.8)],
-                    [.114,.119,.08,.023],rgb("EEE7DC",.89),6,4)
+            m.curve([(26.5,5.5*s,80.6-j*.8),(30.5,(10-j*.9)*s,81.6-j*1.5),
+                     (34.5,(16-j*1.6)*s,83.0-j*2.6),(37.5,(23-j*2.2)*s,84.2-j*3.9)],
+                    [.09,.075,.05,.018],rgb("D9D0C3",.82),6,4)
         for y,z in [(6.8,80.6),(7.0,79.5),(6.4,78.7)]:
             m.oval((28.2,y*s,z),(.23,.15,.15),rgb("B68C7B",.77),8,5)
     m.oval((27.6,0,80.9),(1.6,2.4,1.6),rgb("EDA399",.64),26,16)
