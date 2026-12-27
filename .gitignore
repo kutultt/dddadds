@@ -10,3 +10,10 @@ DerivedDataCache/
 Intermediate/
 Saved/
 Build/
+
+# SDD scratch
+.superpowers/
+
+# Local Python caches
+__pycache__/
+*.py[cod]
