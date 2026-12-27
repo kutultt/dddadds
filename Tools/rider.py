@@ -138,10 +138,10 @@ def mouse(white=False):
     f=Sculpt((-25,-37,-3),(38,37,113),.52)
     # Tapered muzzle and shallow sloped forehead, with the orbit on the
     # side of the skull. Find the skin at eye height before carving the rim.
-    f.oval((-1.75,0,86.5),(19.7,18.7,22.6),3)
-    f.oval((4,0,80.4),(17.6,18.2,15.7),4.3)
-    f.oval((12,0,82.8),(14,12.4,10.5),4.4)
-    f.oval((19,0,80.2),(12.4,8.6,7.2),3.7)
+    f.oval((-3.5,0,87.5),(15.5,14.5,17.5),3)
+    f.oval((1.5,0,82.0),(13.5,13.0,12.5),4.3)
+    f.oval((9.5,0,83.0),(11.0,9.6,8.2),4.4)
+    f.oval((17.5,0,80.6),(10.5,6.4,5.2),3.7)
     # Plump barrel torso: no neck, round belly, heavy rump, soft blends.
     # Barrel torso: widest at mid-chest, pelvis and belly taper away from it.
     f.oval((4,0,61),(13.4,13,10),7)
@@ -160,8 +160,8 @@ def mouse(white=False):
     normal/=np.linalg.norm(normal)
     print('Orbit:',ex,ey,ez,normal)
     for s in [-1,1]:
-        f.oval((26.0,3.1*s,79.3),(6.1,4.6,4.4),2.5)
-        f.oval((ex,ey*s,ez),(4.1,4.1,3.95),.85,True)
+        f.oval((23.5,2.6*s,79.6),(5.0,3.8,3.6),2.5)
+        f.oval((ex,ey*s,ez),(2.8,2.8,2.7),.85,True)
         f.oval((-7,7.5*s,27),(8,7,10),5.5)
         f.limb((-6,10.5*s,30),(8,11*s,14),8,5.5,4)
         f.limb((8,11*s,14),(-2,10*s,4.5),5.2,3.4,3)
@@ -202,9 +202,9 @@ def mouse(white=False):
         # Most of the dark globe is behind the skin. Keep a single reflected point.
         n=Vector((normal[0],normal[1]*s,normal[2]))
         eye=Vector((ex,ey*s,ez))-n*3.0
-        m.oval(eye,(4.98,4.98,4.98),rgb('211B19',.46),36,22)
+        m.oval(eye,(2.7,2.7,2.7),rgb('A81717',.28),36,22)
         h=(n+Vector((.13,-.22,.31))).normalized()
-        m.oval(eye+4.92*h,(.46,.47,.49),rgb('FFF6E6',.48),16,10)
+        m.oval(eye+2.62*h,(.30,.31,.33),rgb('FFF6E6',.48),16,10)
         for j in range(5):
             off=(j-2)*s
             m.oval((7.4-.55*abs(off),9.8*s+off*2.2,2.3),(3.5,1.05,2.1),palms,14,10)
@@ -220,9 +220,9 @@ def mouse(white=False):
                     [.114,.119,.08,.023],rgb("EEE7DC",.89),6,4)
         for y,z in [(6.8,80.6),(7.0,79.5),(6.4,78.7)]:
             m.oval((28.2,y*s,z),(.23,.15,.15),rgb("B68C7B",.77),8,5)
-    m.oval((31.45,0,81.62),(1.92,2.79,1.85),rgb("EDA399",.64),26,16)
+    m.oval((27.6,0,80.9),(1.6,2.4,1.6),rgb("EDA399",.64),26,16)
     for s in [-1,1]:
-        m.oval((33.03,s*1.13,81.79),(.26,.40,.28),rgb('A56D68',.73),14,8)
+        m.oval((29.2,s*1.0,81.0),(.22,.34,.24),rgb('A56D68',.73),14,8)
     skin=m.save('SM_Pearl' if white else 'SM_Pip',.38 if white else .58)
     if white: brush_coat(skin)
 
